@@ -1,0 +1,447 @@
+"""Social networking service: follow/unfollow, user search, and compatibility-driven friend discovery."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+
+from bson import ObjectId
+from pymongo import DESCENDING
+from pymongo.errors import PyMongoError
+
+from app.extensions import mongo
+from app.models import (
+    DEFAULT_PRIVACY_SETTINGS,
+    USER_COLLECTION,
+    USER_FOLLOWS_COLLECTION,
+    count_follow_stats,
+    count_reviews,
+    create_follow_record,
+    delete_follow_record,
+    ensure_follow_indexes,
+    is_following_user,
+    list_following_user_ids,
+    serialize_user,
+)
+from app.services import compatibility_service
+from app.utils.errors import AppError, AuthorizationError, NotFoundError, ValidationError
+from app.utils.validators import (
+    sanitize_plain_text,
+    validate_number_range,
+    validate_object_id,
+    validate_pagination_page,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def _coerce_oid(value: Any, field_name: str) -> ObjectId:
+    if isinstance(value, ObjectId):
+        return value
+    return validate_object_id(value, field_name)
+
+
+def _validate_int_limit(value: Any, *, max_val: int) -> int:
+    if isinstance(value, bool):
+        raise ValidationError(message="Validation failed", errors={"limit": "limit must be an integer."})
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped.isdigit():
+            raise ValidationError(message="Validation failed", errors={"limit": "limit must be a positive integer."})
+        value = int(stripped)
+    return int(validate_number_range(value, field_name="limit", min_val=1, max_val=max_val, integer_only=True))
+
+
+def _is_private_profile(user_doc: dict[str, Any]) -> bool:
+    privacy = {
+        **DEFAULT_PRIVACY_SETTINGS,
+        **(user_doc.get("privacy_settings") or {}),
+    }
+    return str(privacy.get("profile_visibility", "public")) == "private"
+
+
+def _is_followers_only_profile(user_doc: dict[str, Any]) -> bool:
+    privacy = {
+        **DEFAULT_PRIVACY_SETTINGS,
+        **(user_doc.get("privacy_settings") or {}),
+    }
+    return str(privacy.get("profile_visibility", "public")) == "followers"
+
+
+def _build_social_user_card(
+    user_doc: dict[str, Any],
+    *,
+    viewer_oid: ObjectId,
+    following_set: set[str] | None = None,
+    include_compatibility: bool = True,
+) -> dict[str, Any]:
+    """Serialize a discoverable user card with follow status and optional Phase 3.5 compatibility."""
+    target_id = str(user_doc["_id"])
+    is_following = (
+        target_id in following_set
+        if following_set is not None
+        else is_following_user(viewer_oid, user_doc["_id"])
+    )
+    payload = serialize_user(user_doc, include_private=False, viewer_follows=is_following)
+    privacy = {**DEFAULT_PRIVACY_SETTINGS, **(user_doc.get("privacy_settings") or {})}
+    visibility = str(privacy.get("profile_visibility", "public"))
+    can_view_details = visibility == "public" or is_following or str(viewer_oid) == target_id
+    follow_counts = count_follow_stats(user_doc["_id"])
+    reviews_count = (
+        count_reviews(user_id=user_doc["_id"], include_removed=False)
+        if can_view_details and bool(privacy.get("show_reviews", True))
+        else None
+    )
+    payload["stats"] = {
+        "reviews_count": reviews_count,
+        "followers_count": follow_counts["followers_count"],
+        "following_count": follow_counts["following_count"],
+    }
+    payload["is_following"] = is_following
+
+    if include_compatibility and str(viewer_oid) != target_id and can_view_details and visibility != "private":
+        try:
+            comp = compatibility_service.compare_user_tastes(viewer_oid, user_doc["_id"])
+            payload["compatibility"] = {
+                "compatibility_score": comp["compatibility_score"],
+                "insufficient_overlap": comp["insufficient_overlap"],
+                "shared_genres": comp["shared_genres"][:5],
+                "shared_directors": comp["shared_directors"][:3],
+                "shared_actors": comp["shared_actors"][:3],
+                "common_watched_count": comp["common_watched_count"],
+                "common_watched": comp["common_watched"][:3],
+            }
+        except (AppError, PyMongoError) as exc:
+            logger.warning(
+                "Compatibility lookup skipped for social card",
+                extra={"target_user_id": target_id, "error_type": type(exc).__name__},
+            )
+            payload["compatibility"] = None
+    return payload
+
+
+def follow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
+    """Follow another active non-private CineMate user."""
+    f_oid = _coerce_oid(follower_id, "follower_id")
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    if f_oid == t_oid:
+        raise ValidationError(
+            message="You cannot follow yourself.",
+            errors={"target_user_id": "Self-follow is not allowed."},
+        )
+
+    db = mongo.get_db()
+    target_user = db[USER_COLLECTION].find_one({"_id": t_oid})
+    if not target_user or target_user.get("account_status", "active") != "active":
+        raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
+
+    if _is_private_profile(target_user):
+        raise AuthorizationError(
+            message="This user's profile is private.",
+            code="FORBIDDEN_PRIVATE_PROFILE",
+        )
+
+    create_follow_record(f_oid, t_oid)
+    from app.services import notification_service
+
+    follower_doc = db[USER_COLLECTION].find_one({"_id": f_oid}, {"username": 1, "display_name": 1}) or {}
+    actor_label = (
+        f"@{follower_doc['username']}"
+        if follower_doc.get("username")
+        else (follower_doc.get("display_name") or "Someone")
+    )
+    notification_service.create_notification(
+        recipient_id=t_oid,
+        sender_id=f_oid,
+        notification_type="new_follower",
+        related_resource_id=str(f_oid),
+        related_resource_type="user",
+        message=f"{actor_label} started following you.",
+    )
+    try:
+        from app.services import achievement_service
+
+        achievement_service.evaluate_user_achievements(f_oid, categories={"social"})
+    except Exception:
+        pass
+    counts = count_follow_stats(t_oid)
+    return {
+        "target_user_id": str(t_oid),
+        "is_following": True,
+        "followers_count": counts["followers_count"],
+        "following_count": counts["following_count"],
+    }
+
+
+def unfollow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
+    """Unfollow a user."""
+    f_oid = _coerce_oid(follower_id, "follower_id")
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    if f_oid == t_oid:
+        raise ValidationError(
+            message="You cannot unfollow yourself.",
+            errors={"target_user_id": "Self-follow is not allowed."},
+        )
+
+    delete_follow_record(f_oid, t_oid)
+    counts = count_follow_stats(t_oid)
+    return {
+        "target_user_id": str(t_oid),
+        "is_following": False,
+        "followers_count": counts["followers_count"],
+        "following_count": counts["following_count"],
+    }
+
+
+def list_followers(
+    target_user_id: Any,
+    *,
+    viewer_id: Any,
+    page: Any = 1,
+    limit: Any = 20,
+) -> dict[str, Any]:
+    """List a user's followers with pagination while enforcing private profile visibility."""
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    v_oid = _coerce_oid(viewer_id, "viewer_id")
+    clean_page = validate_pagination_page(page, max_page=1000)
+    clean_limit = _validate_int_limit(limit, max_val=50)
+
+    db = mongo.get_db()
+    ensure_follow_indexes(db)
+    target_user = db[USER_COLLECTION].find_one({"_id": t_oid})
+    if not target_user:
+        raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
+    if str(v_oid) != str(t_oid):
+        if _is_private_profile(target_user):
+            raise AuthorizationError(
+                message="This user's profile is private.",
+                code="FORBIDDEN_PRIVATE_PROFILE",
+            )
+        if _is_followers_only_profile(target_user) and not is_following_user(v_oid, t_oid):
+            raise AuthorizationError(
+                message="This user's profile is visible to followers only.",
+                code="FORBIDDEN_FOLLOWERS_ONLY",
+            )
+
+    try:
+        query = {"following_id": t_oid}
+        total = db[USER_FOLLOWS_COLLECTION].count_documents(query)
+        skip = (clean_page - 1) * clean_limit
+        edges = list(
+            db[USER_FOLLOWS_COLLECTION]
+            .find(query)
+            .sort([("created_at", DESCENDING), ("_id", DESCENDING)])
+            .skip(skip)
+            .limit(clean_limit)
+        )
+        follower_oids = [e["follower_id"] for e in edges]
+        users_map = {
+            str(u["_id"]): u
+            for u in db[USER_COLLECTION].find({"_id": {"$in": follower_oids}, "account_status": "active"})
+        }
+        viewer_following = {str(uid) for uid in list_following_user_ids(v_oid)}
+        items = [
+            _build_social_user_card(
+                users_map[str(fid)],
+                viewer_oid=v_oid,
+                following_set=viewer_following,
+                include_compatibility=False,
+            )
+            for fid in follower_oids
+            if str(fid) in users_map
+        ]
+        total_pages = max(1, (total + clean_limit - 1) // clean_limit) if total else 0
+        return {
+            "items": items,
+            "page": clean_page,
+            "limit": clean_limit,
+            "total": total,
+            "total_pages": total_pages,
+            "has_next": clean_page * clean_limit < total,
+        }
+    except PyMongoError as exc:
+        logger.warning("Failed to list followers", extra={"error_type": type(exc).__name__})
+        raise AppError(message="Unable to load followers.", status_code=503, code="DATABASE_UNAVAILABLE") from exc
+
+
+def list_following(
+    target_user_id: Any,
+    *,
+    viewer_id: Any,
+    page: Any = 1,
+    limit: Any = 20,
+) -> dict[str, Any]:
+    """List accounts followed by target_user_id with pagination and privacy checks."""
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    v_oid = _coerce_oid(viewer_id, "viewer_id")
+    clean_page = validate_pagination_page(page, max_page=1000)
+    clean_limit = _validate_int_limit(limit, max_val=50)
+
+    db = mongo.get_db()
+    ensure_follow_indexes(db)
+    target_user = db[USER_COLLECTION].find_one({"_id": t_oid})
+    if not target_user:
+        raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
+    if str(v_oid) != str(t_oid):
+        if _is_private_profile(target_user):
+            raise AuthorizationError(
+                message="This user's profile is private.",
+                code="FORBIDDEN_PRIVATE_PROFILE",
+            )
+        if _is_followers_only_profile(target_user) and not is_following_user(v_oid, t_oid):
+            raise AuthorizationError(
+                message="This user's profile is visible to followers only.",
+                code="FORBIDDEN_FOLLOWERS_ONLY",
+            )
+
+    try:
+        query = {"follower_id": t_oid}
+        total = db[USER_FOLLOWS_COLLECTION].count_documents(query)
+        skip = (clean_page - 1) * clean_limit
+        edges = list(
+            db[USER_FOLLOWS_COLLECTION]
+            .find(query)
+            .sort([("created_at", DESCENDING), ("_id", DESCENDING)])
+            .skip(skip)
+            .limit(clean_limit)
+        )
+        following_oids = [e["following_id"] for e in edges]
+        users_map = {
+            str(u["_id"]): u
+            for u in db[USER_COLLECTION].find({"_id": {"$in": following_oids}, "account_status": "active"})
+        }
+        viewer_following = {str(uid) for uid in list_following_user_ids(v_oid)}
+        items = [
+            _build_social_user_card(
+                users_map[str(fid)],
+                viewer_oid=v_oid,
+                following_set=viewer_following,
+                include_compatibility=False,
+            )
+            for fid in following_oids
+            if str(fid) in users_map
+        ]
+        total_pages = max(1, (total + clean_limit - 1) // clean_limit) if total else 0
+        return {
+            "items": items,
+            "page": clean_page,
+            "limit": clean_limit,
+            "total": total,
+            "total_pages": total_pages,
+            "has_next": clean_page * clean_limit < total,
+        }
+    except PyMongoError as exc:
+        logger.warning("Failed to list following", extra={"error_type": type(exc).__name__})
+        raise AppError(message="Unable to load following list.", status_code=503, code="DATABASE_UNAVAILABLE") from exc
+
+
+def search_users(
+    viewer_id: Any,
+    *,
+    query: Any = "",
+    page: Any = 1,
+    limit: Any = 12,
+) -> dict[str, Any]:
+    """Search or browse active non-private CineMate users with Phase 3.5 compatibility."""
+    v_oid = _coerce_oid(viewer_id, "viewer_id")
+    clean_page = validate_pagination_page(page, max_page=1000)
+    clean_limit = _validate_int_limit(limit, max_val=30)
+    clean_q = sanitize_plain_text(query).strip()[:80] if isinstance(query, str) else ""
+
+    try:
+        db = mongo.get_db()
+        mongo_query: dict[str, Any] = {
+            "_id": {"$ne": v_oid},
+            "account_status": "active",
+            "privacy_settings.profile_visibility": {"$ne": "private"},
+        }
+        if clean_q:
+            escaped = re.escape(clean_q)
+            mongo_query["$or"] = [
+                {"username": {"$regex": escaped, "$options": "i"}},
+                {"display_name": {"$regex": escaped, "$options": "i"}},
+            ]
+
+        total = db[USER_COLLECTION].count_documents(mongo_query)
+        skip = (clean_page - 1) * clean_limit
+        docs = list(
+            db[USER_COLLECTION]
+            .find(mongo_query)
+            .sort([("updated_at", DESCENDING), ("_id", DESCENDING)])
+            .skip(skip)
+            .limit(clean_limit)
+        )
+        viewer_following = {str(uid) for uid in list_following_user_ids(v_oid)}
+        items = [
+            _build_social_user_card(
+                doc,
+                viewer_oid=v_oid,
+                following_set=viewer_following,
+                include_compatibility=True,
+            )
+            for doc in docs
+        ]
+        total_pages = max(1, (total + clean_limit - 1) // clean_limit) if total else 0
+        return {
+            "items": items,
+            "page": clean_page,
+            "limit": clean_limit,
+            "total": total,
+            "total_pages": total_pages,
+            "has_next": clean_page * clean_limit < total,
+        }
+    except PyMongoError as exc:
+        logger.warning("Failed to search users", extra={"error_type": type(exc).__name__})
+        raise AppError(message="Unable to search users.", status_code=503, code="DATABASE_UNAVAILABLE") from exc
+
+
+def get_suggested_friends(viewer_id: Any, *, limit: Any = 12) -> dict[str, Any]:
+    """Recommend unfollowed active users ranked by Phase 3.5 taste compatibility."""
+    v_oid = _coerce_oid(viewer_id, "viewer_id")
+    clean_limit = _validate_int_limit(limit, max_val=24)
+
+    try:
+        db = mongo.get_db()
+        following_oids = list_following_user_ids(v_oid)
+        excluded = [v_oid, *following_oids]
+        candidates = list(
+            db[USER_COLLECTION]
+            .find(
+                {
+                    "_id": {"$nin": excluded},
+                    "account_status": "active",
+                    "privacy_settings.profile_visibility": {"$ne": "private"},
+                }
+            )
+            .sort([("updated_at", DESCENDING)])
+            .limit(40)
+        )
+
+        viewer_following = {str(uid) for uid in following_oids}
+        scored_cards: list[dict[str, Any]] = []
+        for doc in candidates:
+            card = _build_social_user_card(
+                doc,
+                viewer_oid=v_oid,
+                following_set=viewer_following,
+                include_compatibility=True,
+            )
+            scored_cards.append(card)
+
+        scored_cards.sort(
+            key=lambda c: (
+                float((c.get("compatibility") or {}).get("compatibility_score", 0.0)),
+                int((c.get("compatibility") or {}).get("common_watched_count", 0)),
+                len((c.get("compatibility") or {}).get("shared_genres") or []),
+            ),
+            reverse=True,
+        )
+        return {"items": scored_cards[:clean_limit]}
+    except PyMongoError as exc:
+        logger.warning("Failed to generate suggested friends", extra={"error_type": type(exc).__name__})
+        raise AppError(
+            message="Unable to load friend suggestions.",
+            status_code=503,
+            code="DATABASE_UNAVAILABLE",
+        ) from exc
