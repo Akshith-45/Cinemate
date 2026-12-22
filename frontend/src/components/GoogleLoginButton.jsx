@@ -140,6 +140,7 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
       window.google.accounts.id.initialize({
         client_id: challenge.clientId,
         nonce: challenge.nonce,
+        use_fedcm_for_button: true,
         callback: async (credentialResponse) => {
           if (!active) return;
 
