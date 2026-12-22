@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import QuizResultScreen from "../components/QuizResultScreen";
 import {
   advanceQuizRound,
   cancelQuizRoom,
@@ -21,6 +22,7 @@ export default function QuizRoomPage() {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
+  const reviewSectionRef = useRef(null);
 
   const loadRoom = useCallback(
     async (signal) => {
@@ -166,8 +168,12 @@ export default function QuizRoomPage() {
   if (error || !room) {
     return (
       <div className="stack">
-        <Link to="/battles" className="nav-link">
-          &larr; Back to Movie Battles
+        <Link to="/battles" className="cm-back-link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+          <span>Back to Movie Battles</span>
         </Link>
         <div className="alert alert-error section-error" role="alert">
           <span>{error || "Quiz room not found."}</span>
@@ -185,8 +191,12 @@ export default function QuizRoomPage() {
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <Link to="/battles" className="nav-link">
-            &larr; Back to Movie Battles
+          <Link to="/battles" className="cm-back-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+            <span>Back to Movie Battles</span>
           </Link>
           <h1 style={{ marginTop: "0.35rem" }}>
             {room.selected_movies.map((m) => m.title).join(" + ")}
@@ -318,8 +328,20 @@ export default function QuizRoomPage() {
         </section>
       )}
 
+      {room.status === "completed" && (
+        <QuizResultScreen
+          room={room}
+          currentUserId={user?.id}
+          busy={busy}
+          onNextMatch={handleRematch}
+          onReviewAnswers={() => {
+            reviewSectionRef.current?.scrollIntoView({ behavior: "smooth" });
+          }}
+        />
+      )}
+
       {room.status === "completed" && room.match_review && (
-        <section className="stack-sm">
+        <section id="match-review-section" ref={reviewSectionRef} className="stack-sm">
           <div className="section-header">
             <h2 style={{ margin: 0 }}>Match Review &amp; Explanations</h2>
             <button type="button" className="button" disabled={busy} onClick={handleRematch}>

@@ -26,7 +26,7 @@ export default function ReviewFormModal({
     setTitle(initialReview?.title || "");
     setBody(initialReview?.body || "");
     setContainsSpoilers(Boolean(initialReview?.contains_spoilers));
-    setVerdictId(initialReview?.verdict_id || "");
+    setVerdictId(initialReview?.verdict_id || initialReview?.verdict?.verdict_id || "");
 
     setVerdictsLoading(true);
     fetchActiveVerdicts()
@@ -107,7 +107,7 @@ export default function ReviewFormModal({
                     key={v.verdict_id}
                     type="button"
                     className={`verdict-option ${selected ? "is-selected" : ""}`}
-                    onClick={() => setVerdictId(selected ? "" : v.verdict_id)}
+                    onClick={() => setVerdictId(v.verdict_id)}
                     title={v.description || v.name}
                   >
                     {v.emoji && <span aria-hidden="true">{v.emoji}</span>}

@@ -8,13 +8,15 @@ export default function ShareableGistCard({ gist, user }) {
   const gistBody = gist?.gist && typeof gist.gist === "object" ? gist.gist : gist;
   const evidence = gist?.evidence_snapshot || {};
   const topGenres = (evidence.top_genres || []).slice(0, 4).map((g) => g.name || g);
-  const allegations = (gistBody?.allegations || []).slice(0, 3);
+  const allegations = (gistBody?.observations || gistBody?.allegations || []).slice(0, 3);
+  const displayTitle = gistBody?.headline || gistBody?.title || "";
+  const displayPunchline = gistBody?.verdict_line || gistBody?.punchline || gistBody?.vibe_summary || "";
   const handle = user?.username ? `@${user.username}` : user?.display_name || "CineMate Member";
 
   function buildShareText() {
     const parts = [
-      `My CineMate Cinematic Personality: "${gistBody?.title || ""}"`,
-      gistBody?.punchline ? `"${gistBody.punchline}"` : "",
+      `My CineMate Cinematic Personality: "${displayTitle}"`,
+      displayPunchline ? `"${displayPunchline}"` : "",
       showGenres && topGenres.length > 0 ? `Top Genres: ${topGenres.join(", ")}` : "",
       showHandle ? `— ${handle} on CineMate` : "— CineMate",
       window.location.origin,
@@ -161,6 +163,9 @@ export default function ShareableGistCard({ gist, user }) {
           {showHandle && <span>{handle}</span>}
         </div>
         <h3 className="gist-share-title">{gistBody?.title}</h3>
+        {gistBody?.provider_status === "fallback" && (
+          <span className="badge">Evidence-based fallback</span>
+        )}
         {allegations.length > 0 && (
           <ul className="gist-share-list">
             {allegations.map((item, idx) => (
@@ -178,12 +183,12 @@ export default function ShareableGistCard({ gist, user }) {
             ))}
           </div>
         )}
-        <div className="muted" style={{ fontSize: "0.78rem" }}>
-          {window.location.origin}
+        <div className="gist-share-footer">
+          <span>{window.location.origin}</span>
         </div>
       </div>
 
-      <div className="row-actions">
+      <div className="row-actions cm-gist-share-actions">
         <button type="button" className="button" onClick={handleDownloadPng}>
           Download Card Image
         </button>

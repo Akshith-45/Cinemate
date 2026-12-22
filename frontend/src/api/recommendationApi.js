@@ -22,6 +22,8 @@ export async function fetchHomepageRecommendations(
   const payload = await apiRequest(`/recommendations/homepage${query}`, {
     method: "GET",
     cacheTtlMs: 60_000,
+    staleTtlMs: 5 * 60 * 1000,
+    persist: true,
     forceRefresh,
     ...options,
   });
@@ -40,6 +42,8 @@ export async function fetchHiddenGems(
   const payload = await apiRequest(`/recommendations/hidden-gems${query}`, {
     method: "GET",
     cacheTtlMs: 60_000,
+    staleTtlMs: 5 * 60 * 1000,
+    persist: true,
     forceRefresh,
     ...options,
   });

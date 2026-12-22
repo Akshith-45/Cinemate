@@ -81,7 +81,39 @@ def test_admin_rbac_user_suspension_moderation_and_audit_logs(db_app, monkeypatc
     # Admin overview & user search succeed
     ov = client_admin.get("/api/admin/overview")
     assert ov.status_code == 200
-    assert ov.get_json()["data"]["overview"]["users"]["total"] >= 2
+    ov_data = ov.get_json()["data"]["overview"]
+    assert ov_data["users"]["total"] >= 2
+    assert ov_data["ratings"]["total"] == 0
+    assert ov_data["ratings"]["average"] is None
+    assert ov_data["ratings"]["most_rated_movies"] == []
+
+    # Seed CineMate user ratings, reviews (active + removed), and TMDB vote_average (which must NOT be used)
+    with db_app.app_context():
+        upsert_movie_feature(
+            299534,
+            "movie",
+            feature_data={"title": "Avengers: Endgame", "release_date": "2019-04-24", "vote_average": 9.9},
+        )
+        from app.models import USER_MOVIE_STATES_COLLECTION, REVIEWS_COLLECTION
+        mongo.get_db()[USER_MOVIE_STATES_COLLECTION].insert_many([
+            {"user_id": ObjectId(user["id"]), "media_type": "movie", "tmdb_id": 299534, "watched": True, "rating": 8.0},
+            {"user_id": ObjectId(admin["id"]), "media_type": "movie", "tmdb_id": 299534, "watched": True, "rating": 9.0},
+        ])
+        mongo.get_db()[REVIEWS_COLLECTION].insert_many([
+            # Same user/movie as state above -> deduplicated, updates rating to 8.0
+            {"user_id": ObjectId(user["id"]), "media_type": "movie", "tmdb_id": 299534, "status": "active", "rating": 8.0, "movie_title": "Avengers: Endgame"},
+            # Removed review -> MUST NOT count
+            {"user_id": ObjectId(), "media_type": "movie", "tmdb_id": 299534, "status": "removed", "rating": 1.0, "movie_title": "Avengers: Endgame"},
+        ])
+
+    ov2 = client_admin.get("/api/admin/overview")
+    assert ov2.status_code == 200
+    r_stats = ov2.get_json()["data"]["overview"]["ratings"]
+    assert r_stats["total"] == 2
+    assert r_stats["average"] == 8.5
+    assert r_stats["most_rated_movies"][0]["tmdb_id"] == 299534
+    assert r_stats["most_rated_movies"][0]["rating_count"] == 2
+    assert r_stats["most_rated_movies"][0]["average_rating"] == 8.5
 
     users_res = client_admin.get("/api/admin/users?search=p54_user")
     assert users_res.status_code == 200

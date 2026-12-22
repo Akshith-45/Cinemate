@@ -103,7 +103,9 @@ def _parse_ai_questions(raw_text: str) -> list[dict[str, Any]]:
 def _call_gemini_questions(prompt: str) -> list[dict[str, Any]]:
     if not has_app_context():
         raise RuntimeError("No app context")
-    api_key = str(current_app.config.get("GEMINI_API_KEY", "") or "").strip()
+    from app.services.integration_config_service import get_active_credential
+
+    api_key = get_active_credential("gemini")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY not configured")
     res = requests.post(
@@ -129,7 +131,9 @@ def _call_gemini_questions(prompt: str) -> list[dict[str, Any]]:
 def _call_groq_questions(prompt: str) -> list[dict[str, Any]]:
     if not has_app_context():
         raise RuntimeError("No app context")
-    api_key = str(current_app.config.get("GROQ_API_KEY", "") or "").strip()
+    from app.services.integration_config_service import get_active_credential
+
+    api_key = get_active_credential("groq")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY not configured")
     res = requests.post(

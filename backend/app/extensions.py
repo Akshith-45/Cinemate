@@ -14,6 +14,7 @@ from pymongo.database import Database
 from pymongo.errors import ConfigurationError as PyMongoConfigurationError
 from pymongo.errors import PyMongoError
 
+from app.utils.db_indexes import clear_index_cache
 from app.utils.errors import DatabaseConnectionError
 
 logger = logging.getLogger(__name__)
@@ -175,6 +176,9 @@ class MongoDatabaseManager:
             finally:
                 self._client = None
                 self._db = None
+                clear_index_cache()
+        else:
+            clear_index_cache()
 
 
 mongo = MongoDatabaseManager()

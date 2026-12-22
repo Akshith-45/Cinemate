@@ -367,6 +367,36 @@ def extract_features_from_tmdb_payload(
     keywords = _extract_keywords(payload)
     keyword_names = [k["name"] for k in keywords]
     cast, directors, crew = _extract_people(payload, mtype)
+    writers = [
+        {"id": c["id"], "name": c["name"], "job": c["job"]}
+        for c in crew
+        if c.get("job") in {"Writer", "Screenplay", "Story", "Creator"}
+    ]
+
+    raw_collection = payload.get("belongs_to_collection")
+    belongs_to_collection: dict[str, Any] | None = None
+    if isinstance(raw_collection, dict) and isinstance(raw_collection.get("id"), int) and raw_collection["id"] > 0:
+        belongs_to_collection = {
+            "id": int(raw_collection["id"]),
+            "name": str(raw_collection.get("name") or "").strip(),
+            "poster_path": raw_collection.get("poster_path"),
+            "backdrop_path": raw_collection.get("backdrop_path"),
+        }
+
+    production_companies: list[dict[str, Any]] = []
+    seen_companies: set[int] = set()
+    if isinstance(payload.get("production_companies"), list):
+        for comp in payload["production_companies"]:
+            if not isinstance(comp, dict):
+                continue
+            cid = comp.get("id")
+            cname = str(comp.get("name") or "").strip()
+            if isinstance(cid, int) and not isinstance(cid, bool) and cid > 0 and cname and cid not in seen_companies:
+                seen_companies.add(cid)
+                production_companies.append({"id": cid, "name": cname})
+                if len(production_companies) >= 6:
+                    break
+
     themes, patterns, tone = _derive_semantic_features(
         genres=genres,
         keyword_names=keyword_names,
@@ -383,6 +413,10 @@ def extract_features_from_tmdb_payload(
 
     for g in genres:
         _add_tag(f"genre:{_slugify(g['name'])}")
+    if belongs_to_collection:
+        _add_tag(f"collection:{belongs_to_collection['id']}")
+    for comp in production_companies:
+        _add_tag(f"company:{comp['id']}")
     for kname in keyword_names:
         slug = _slugify(kname)
         if slug:
@@ -435,7 +469,10 @@ def extract_features_from_tmdb_payload(
         "keyword_names": keyword_names,
         "cast": cast,
         "directors": directors,
+        "writers": writers,
         "crew": crew,
+        "belongs_to_collection": belongs_to_collection,
+        "production_companies": production_companies,
         "themes": themes,
         "storytelling_patterns": patterns,
         "tone": tone,

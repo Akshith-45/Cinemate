@@ -31,6 +31,42 @@ export function restoreAdminUser(userId, { reason = "" } = {}) {
   }).then(unwrap);
 }
 
+export function updateAdminUserRole(userId, { role, reason = "" }) {
+  return apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: "POST",
+    body: { role, reason, confirm: true },
+  }).then(unwrap);
+}
+
+export function inspectAdminCatalogItem({ tmdb_id, media_type = "movie" }, options = {}) {
+  const params = new URLSearchParams({
+    tmdb_id: String(tmdb_id),
+    media_type,
+  });
+  return apiRequest(`/admin/catalog/inspect?${params.toString()}`, {
+    signal: options.signal,
+    cacheTtlMs: 0,
+    timeoutMs: 20000,
+  }).then(unwrap);
+}
+
+export function fetchAdminFeaturedCatalog(options = {}) {
+  return apiRequest("/admin/catalog/featured", { signal: options.signal }).then(unwrap);
+}
+
+export function updateAdminFeaturedCatalog(payload) {
+  return apiRequest("/admin/catalog/featured", {
+    method: "PUT",
+    body: payload,
+  }).then(unwrap);
+}
+
+export function fetchAdminQuizzes({ status = "", page = 1, limit = 20 } = {}, options = {}) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (status) params.set("status", status);
+  return apiRequest(`/admin/quizzes?${params.toString()}`, { signal: options.signal }).then(unwrap);
+}
+
 export function fetchModerationReports({ status = "open", page = 1, limit = 25 } = {}, options = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (status) params.set("status", status);
@@ -91,4 +127,30 @@ export function fetchAdminAuditLogs({ action = "", page = 1, limit = 25 } = {}, 
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (action) params.set("action", action);
   return apiRequest(`/admin/audit-logs?${params.toString()}`, { signal: options.signal }).then(unwrap);
+}
+
+export function fetchAdminIntegrations(options = {}) {
+  return apiRequest("/admin/integrations", { signal: options.signal, cacheTtlMs: 0 }).then(unwrap);
+}
+
+export function validateAndUpdateIntegrationKey(provider, apiKey) {
+  return apiRequest(`/admin/integrations/${encodeURIComponent(provider)}/validate-update`, {
+    method: "POST",
+    body: { api_key: apiKey },
+    timeoutMs: 20000,
+  }).then(unwrap);
+}
+
+export function testAdminIntegrationConnection(provider) {
+  return apiRequest(`/admin/integrations/${encodeURIComponent(provider)}/test`, {
+    method: "POST",
+    timeoutMs: 20000,
+  }).then(unwrap);
+}
+
+export function rollbackAdminIntegrationKey(provider) {
+  return apiRequest(`/admin/integrations/${encodeURIComponent(provider)}/rollback`, {
+    method: "POST",
+    timeoutMs: 20000,
+  }).then(unwrap);
 }

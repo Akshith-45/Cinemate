@@ -5,15 +5,22 @@ from __future__ import annotations
 from flask import Blueprint, current_app, g, request
 
 from app.middleware import optional_auth
-from app.services import tmdb_service, watch_provider_service
+from app.services import (
+    relationship_service,
+    search_intelligence_service,
+    tmdb_service,
+    watch_provider_service,
+)
 from app.utils.errors import ValidationError
 from app.utils.rate_limit import rate_limit
+from app.utils.release_eligibility import filter_released_items
 from app.utils.responses import success_response
 from app.utils.validators import check_no_nosql_operators
 
 movie_bp = Blueprint("movies", __name__, url_prefix="/api/movies")
 tv_bp = Blueprint("tv", __name__, url_prefix="/api/tv")
 people_bp = Blueprint("people", __name__, url_prefix="/api/people")
+catalog_bp = Blueprint("catalog", __name__, url_prefix="/api/catalog")
 
 
 def _movies_rate_limit():
@@ -107,6 +114,22 @@ def search_movies_route():
     return success_response(data=data, message="Movie search results retrieved.")
 
 
+@movie_bp.get("/search/intelligent")
+@optional_auth
+@_movies_rate_limit()
+def intelligent_search_movies_route():
+    """GET /api/movies/search/intelligent - Franchise-aware and intent-aware movie search."""
+    _validate_query_params({"query", "page", "year", "language", "region"})
+    data = search_intelligence_service.intelligent_search_movies(
+        query=request.args.get("query"),
+        page=request.args.get("page"),
+        year=request.args.get("year"),
+        language=_resolve_language(),
+        region=_resolve_region(),
+    )
+    return success_response(data=data, message="Intelligent movie search results retrieved.")
+
+
 @movie_bp.get("/search/tv")
 @optional_auth
 @_movies_rate_limit()
@@ -193,6 +216,94 @@ def now_playing_movies_route():
         region=_resolve_region(),
     )
     return success_response(data=data, message="Now playing movies retrieved.")
+
+
+@movie_bp.get("/curated")
+@catalog_bp.get("/curated")
+@optional_auth
+@_movies_rate_limit()
+def curated_catalog_route():
+    """GET /api/movies/curated - Retrieve Editor's Picks & Talk of the Town."""
+    from app.services import admin_service
+
+    featured = admin_service.get_featured_catalog()
+    return success_response(data=featured, message="Curated catalog retrieved.")
+
+
+@movie_bp.get("/theatrical-spotlight")
+@catalog_bp.get("/theatrical-spotlight")
+@optional_auth
+@_movies_rate_limit()
+def theatrical_spotlight_route():
+    """GET /api/catalog/theatrical-spotlight - Retrieve verified currently-playing theatrical spotlight."""
+    _validate_query_params({"region", "language"})
+    region = str(request.args.get("region") or "IN").strip().upper() or "IN"
+    from app.services import recommendation_service
+
+    data = recommendation_service.get_theatrical_spotlight(
+        region=region,
+        language=_resolve_language(),
+    )
+    return success_response(data=data, message="Theatrical spotlight retrieved.")
+
+
+@catalog_bp.get("/intelligent-similar")
+@optional_auth
+@_movies_rate_limit()
+def intelligent_similar_catalog_route():
+    """GET /api/catalog/intelligent-similar - Categorized movie/TV relationships."""
+    _validate_query_params({"tmdb_id", "media_type", "language", "limit"})
+    tmdb_id = request.args.get("tmdb_id")
+    media_type = request.args.get("media_type", "movie")
+    raw_limit = _parse_optional_int(request.args.get("limit"), "limit")
+    limit = max(1, min(16, raw_limit)) if raw_limit is not None else 8
+    user_id = getattr(g, "current_user_id", None)
+    data = relationship_service.get_intelligent_similar_movies(
+        tmdb_id,
+        media_type,
+        user_id=user_id,
+        language=_resolve_language(),
+        per_section_limit=limit,
+    )
+    return success_response(data=data, message="Intelligent relationships retrieved.")
+
+
+@movie_bp.get("/<movie_id>/intelligent-similar")
+@optional_auth
+@_movies_rate_limit()
+def intelligent_similar_movie_route(movie_id: str):
+    """GET /api/movies/<movie_id>/intelligent-similar - Categorized, explained movie relationships."""
+    _validate_query_params({"language", "limit"})
+    raw_limit = _parse_optional_int(request.args.get("limit"), "limit")
+    limit = max(1, min(16, raw_limit)) if raw_limit is not None else 8
+    user_id = getattr(g, "current_user_id", None)
+    data = relationship_service.get_intelligent_similar_movies(
+        movie_id,
+        "movie",
+        user_id=user_id,
+        language=_resolve_language(),
+        per_section_limit=limit,
+    )
+    return success_response(data=data, message="Intelligent movie relationships retrieved.")
+
+
+@tv_bp.get("/<tv_id>/intelligent-similar")
+@optional_auth
+@_movies_rate_limit()
+def intelligent_similar_tv_route(tv_id: str):
+    """GET /api/tv/<tv_id>/intelligent-similar - Categorized, explained TV relationships."""
+    _validate_query_params({"language", "limit"})
+    raw_limit = _parse_optional_int(request.args.get("limit"), "limit")
+    limit = max(1, min(16, raw_limit)) if raw_limit is not None else 8
+    user_id = getattr(g, "current_user_id", None)
+    data = relationship_service.get_intelligent_similar_movies(
+        tv_id,
+        "tv",
+        user_id=user_id,
+        language=_resolve_language(),
+        per_section_limit=limit,
+    )
+    return success_response(data=data, message="Intelligent TV relationships retrieved.")
 
 
 @movie_bp.get("/discover")
@@ -304,6 +415,8 @@ def similar_movies_route(tmdb_id: str):
         page=request.args.get("page"),
         language=_resolve_language(),
     )
+    if isinstance(data, dict) and isinstance(data.get("results"), list):
+        data = {**data, "results": filter_released_items(data["results"])}
     return success_response(data=data, message="Similar movies retrieved.")
 
 
@@ -318,6 +431,8 @@ def movie_recommendations_route(tmdb_id: str):
         page=request.args.get("page"),
         language=_resolve_language(),
     )
+    if isinstance(data, dict) and isinstance(data.get("results"), list):
+        data = {**data, "results": filter_released_items(data["results"])}
     return success_response(data=data, message="Movie recommendations retrieved.")
 
 
@@ -440,8 +555,23 @@ def person_details_route(person_id: str):
 
     acting_credits = _dedup_credits(cast_raw, require_director=False)
     directing_credits = _dedup_credits(crew_raw, require_director=True)
+    from datetime import date
+
+    today_iso = date.today().isoformat()
+    all_unique = {
+        ("tv" if c.get("media_type") == "tv" else "movie", int(c["id"])): c
+        for c in [*acting_credits, *directing_credits]
+    }
+    upcoming_projects = [
+        c
+        for c in all_unique.values()
+        if str(c.get("release_date") or c.get("first_air_date") or "").strip()[:10] > today_iso
+    ]
+    upcoming_projects.sort(
+        key=lambda it: str(it.get("release_date") or it.get("first_air_date") or "9999-12-31")
+    )
     known_for = sorted(
-        list({( "tv" if c.get("media_type") == "tv" else "movie", int(c["id"])): c for c in [*acting_credits, *directing_credits]}.values()),
+        list(all_unique.values()),
         key=lambda it: float(it.get("popularity") or 0.0),
         reverse=True,
     )[:12]
@@ -451,6 +581,7 @@ def person_details_route(person_id: str):
     }
     person_payload["acting_credits"] = acting_credits
     person_payload["directing_credits"] = directing_credits
+    person_payload["upcoming_projects"] = upcoming_projects
     person_payload["known_for"] = known_for
 
     return success_response(data=person_payload, message="Person details retrieved.")

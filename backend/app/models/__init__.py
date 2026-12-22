@@ -156,10 +156,13 @@ from app.models.taste_profile_model import (
 )
 from app.models.user_model import (
     DEFAULT_PRIVACY_SETTINGS,
+    PASSWORD_RESET_COLLECTION,
     USER_COLLECTION,
     VALID_ACCOUNT_STATUSES,
     VALID_ROLES,
+    build_new_password_user_document,
     build_new_user_document,
+    ensure_password_reset_indexes,
     ensure_user_indexes,
     serialize_user,
     utc_now,
@@ -221,6 +224,7 @@ __all__ = [
     "MOVIE_CACHE_COLLECTION",
     "MOVIE_FEATURES_COLLECTION",
     "OAUTH_TX_COLLECTION",
+    "PASSWORD_RESET_COLLECTION",
     "REVIEWS_COLLECTION",
     "REVIEW_COMMENTS_COLLECTION",
     "REVIEW_LIKES_COLLECTION",

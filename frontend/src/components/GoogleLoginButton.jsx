@@ -221,18 +221,22 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
   }
 
   return (
-    <div className="stack-sm">
-      <div
-        ref={buttonRef}
-        data-testid="google-signin-button"
-        aria-disabled={disabled || submitting}
-        style={{
-          opacity: disabled || submitting ? 0.6 : 1,
-          pointerEvents: disabled || submitting ? "none" : "auto",
-          minHeight: "40px",
-        }}
-      />
-      {submitting && <p className="muted">Verifying Google credentials...</p>}
+    <div className="stack-sm" style={{ alignItems: "center", width: "100%" }}>
+      <div className="cm-google-btn-wrap">
+        <div
+          ref={buttonRef}
+          data-testid="google-signin-button"
+          aria-disabled={disabled || submitting}
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            opacity: disabled || submitting ? 0.6 : 1,
+            pointerEvents: disabled || submitting ? "none" : "auto",
+            minHeight: "40px",
+          }}
+        />
+      </div>
+      {submitting && <p className="muted" style={{ textAlign: "center" }}>Verifying Google credentials...</p>}
     </div>
   );
 }

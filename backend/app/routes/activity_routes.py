@@ -6,10 +6,9 @@ from flask import Blueprint, g, request
 
 from app.middleware import optional_auth, require_auth
 from app.services import activity_service
-from app.utils.errors import ValidationError
 from app.utils.rate_limit import rate_limit
 from app.utils.responses import success_response
-from app.utils.validators import check_no_nosql_operators, validate_json_body
+from app.utils.validators import parse_optional_int, validate_json_body, validate_query_params
 
 activity_bp = Blueprint("activity", __name__, url_prefix="/api/activity")
 
@@ -25,14 +24,7 @@ def _activity_rate_limit():
 
 
 def _validate_query_params(allowed_keys: set[str]) -> None:
-    raw_args = dict(request.args)
-    check_no_nosql_operators(raw_args, path="query")
-    unexpected = sorted(set(raw_args.keys()) - allowed_keys)
-    if unexpected:
-        raise ValidationError(
-            message="Validation failed",
-            errors={key: "Unsupported query parameter." for key in unexpected},
-        )
+    validate_query_params(dict(request.args), allowed_keys)
 
 
 def _resolve_media_type_from_request() -> str:
@@ -46,16 +38,7 @@ def _resolve_media_type_from_request() -> str:
     return resolved if resolved is not None else "movie"
 
 
-def _parse_optional_int(raw: str | None, field_name: str) -> int | None:
-    if raw is None or not raw.strip():
-        return None
-    stripped = raw.strip()
-    if not stripped.lstrip("+-").isdigit():
-        raise ValidationError(
-            message="Validation failed",
-            errors={field_name: f"{field_name} must be an integer."},
-        )
-    return int(stripped)
+_parse_optional_int = parse_optional_int
 
 
 @activity_bp.get("/movies/<tmdb_id>")

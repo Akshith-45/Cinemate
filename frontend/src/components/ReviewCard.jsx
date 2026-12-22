@@ -2,18 +2,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getTmdbImageUrl } from "../api/movieApi";
 import VerdictBadge from "./VerdictBadge";
+import { formatNumericDate } from "../utils/dateFormat";
 
 function formatReviewDate(isoDate) {
-  if (!isoDate) return "";
-  try {
-    return new Date(isoDate).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "";
-  }
+  return formatNumericDate(isoDate, "");
 }
 
 export default function ReviewCard({

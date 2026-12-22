@@ -50,6 +50,7 @@ def _seed_catalog() -> None:
         feature_data={
             "title": "Inception",
             "release_year": 2010,
+            "release_date": "2010-01-01",
             "original_language": "en",
             "popularity": 120.0,
             "vote_average": 8.4,
@@ -88,6 +89,7 @@ def _seed_catalog() -> None:
         feature_data={
             "title": "Interstellar",
             "release_year": 2014,
+            "release_date": "2014-01-01",
             "original_language": "en",
             "popularity": 150.0,
             "vote_average": 8.4,
@@ -122,6 +124,7 @@ def _seed_catalog() -> None:
         feature_data={
             "title": "Hereditary",
             "release_year": 2018,
+            "release_date": "2018-01-01",
             "original_language": "en",
             "popularity": 90.0,
             "vote_average": 7.3,
@@ -145,6 +148,7 @@ def _seed_catalog() -> None:
         feature_data={
             "title": "Dark",
             "release_year": 2017,
+            "release_date": "2017-01-01",
             "original_language": "de",
             "popularity": 110.0,
             "vote_average": 8.4,
@@ -273,8 +277,9 @@ def test_media_filtering_pagination_and_duplicate_prevention(db_app):
         page1 = recommendation_service.get_recommendations(user_id, media_type="all", page=1, limit=2)
         page2 = recommendation_service.get_recommendations(user_id, media_type="all", page=2, limit=2)
 
-        assert page1["pagination"]["total"] == 5
-        assert page1["pagination"]["total_pages"] == 3
+        # Minimal Indie Film (99999) has no release_date and is conservatively excluded by release eligibility
+        assert page1["pagination"]["total"] == 4
+        assert page1["pagination"]["total_pages"] == 2
         assert page1["pagination"]["has_next"] is True
         assert page1["pagination"]["has_prev"] is False
         assert page2["pagination"]["has_prev"] is True
@@ -310,6 +315,7 @@ def test_new_user_cold_start_empty_and_tmdb_fallback(db_app, monkeypatch):
                 feature_data={
                     "title": "The Matrix",
                     "release_year": 1999,
+                    "release_date": "1999-01-01",
                     "original_language": "en",
                     "popularity": 140.0,
                     "vote_average": 8.2,

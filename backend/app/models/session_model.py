@@ -7,13 +7,14 @@ from typing import Any
 from pymongo import ASCENDING, IndexModel
 from pymongo.database import Database
 
+from app.utils.db_indexes import ensure_indexes_once
+
 SESSION_COLLECTION = "sessions"
 OAUTH_TX_COLLECTION = "oauth_transactions"
 SYSTEM_SETTINGS_COLLECTION = "system_settings"
 
 
-def ensure_auth_indexes(db: Database[Any]) -> None:
-    """Create indexes for server-side sessions and OAuth state/nonce challenges."""
+def _create_auth_indexes(db: Database[Any]) -> None:
     db[SESSION_COLLECTION].create_indexes(
         [
             IndexModel([("token_hash", ASCENDING)], unique=True, name="uq_sessions_token_hash"),
@@ -36,3 +37,8 @@ def ensure_auth_indexes(db: Database[Any]) -> None:
             ),
         ]
     )
+
+
+def ensure_auth_indexes(db: Database[Any]) -> None:
+    """Create indexes for server-side sessions and OAuth state/nonce challenges."""
+    ensure_indexes_once(db, "auth_sessions_and_oauth", _create_auth_indexes)

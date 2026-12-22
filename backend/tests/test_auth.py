@@ -277,3 +277,41 @@ def test_auth_rate_limiting(db_app, db_client):
     assert limited.status_code == 429
     assert limited.get_json()["error"]["code"] == "RATE_LIMIT_EXCEEDED"
     assert "Retry-After" in limited.headers
+
+
+def test_login_accepts_single_leading_at_username_and_preserves_email(db_client):
+    reg = db_client.post(
+        "/api/auth/register",
+        json={
+            "username": "cine_fan",
+            "email": "cine_fan@example.com",
+            "password": "StrongPassword123!",
+            "display_name": "Cine Fan",
+        },
+    )
+    assert reg.status_code == 201
+
+    for valid_identifier in ("cine_fan", "@cine_fan", "  @Cine_Fan  ", "cine_fan@example.com"):
+        res = db_client.post(
+            "/api/auth/login",
+            json={"identifier": valid_identifier, "password": "StrongPassword123!"},
+        )
+        assert res.status_code == 200, f"Failed for identifier={valid_identifier!r}"
+        body = res.get_json()
+        assert body["data"]["user"]["username"] == "cine_fan"
+        assert body["data"]["user"]["email"] == "cine_fan@example.com"
+
+    for invalid_identifier in ("@@cine_fan", "@cine_fan@example.com", "@"):
+        bad = db_client.post(
+            "/api/auth/login",
+            json={"identifier": invalid_identifier, "password": "StrongPassword123!"},
+        )
+        assert bad.status_code == 401
+        assert bad.get_json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+    reset_res = db_client.post(
+        "/api/auth/password-reset/request",
+        json={"identifier": "@cine_fan"},
+    )
+    assert reset_res.status_code == 200
+    assert reset_res.get_json()["data"]["reset_requested"] is True

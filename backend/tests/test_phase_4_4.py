@@ -204,7 +204,8 @@ def test_ai_gist_gemini_primary_groq_fallback_and_local_fallback(db_app, monkeyp
         monkeypatch.setattr("app.services.ai_gist_service.requests.post", fake_post_both_fail)
         fallback_res = ai_gist_service.generate_gist_from_evidence(evidence)
         assert fallback_res["title"]
-        assert fallback_res["provider_used"] == "evidence_composer"
+        assert fallback_res["provider_used"] == "evidence_fallback"
+        assert fallback_res["provider_status"] == "fallback"
         assert len(fallback_res["allegations"]) >= 3
 
 

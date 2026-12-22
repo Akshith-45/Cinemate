@@ -13,6 +13,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.extensions import mongo
 from app.models.user_model import utc_now
+from app.utils.db_indexes import ensure_indexes_once
 from app.utils.errors import ConflictError, DatabaseConnectionError, NotFoundError, ValidationError
 from app.utils.validators import (
     validate_media_type,
@@ -65,6 +66,11 @@ def _serialize_review(doc: dict[str, Any]) -> dict[str, Any]:
 def ensure_review_indexes(db: Database[Any] | None = None) -> None:
     """Create query and active-review uniqueness indexes on reviews idempotently."""
     target_db = _resolve_db(db)
+    ensure_indexes_once(target_db, "reviews", _create_review_indexes)
+    ensure_review_likes_indexes(target_db)
+
+
+def _create_review_indexes(target_db: Database[Any]) -> None:
     try:
         target_db[REVIEWS_COLLECTION].create_indexes(
             [
@@ -107,12 +113,14 @@ def ensure_review_indexes(db: Database[Any] | None = None) -> None:
             details={"collection": REVIEWS_COLLECTION, "error_type": type(exc).__name__},
         ) from exc
 
-    ensure_review_likes_indexes(target_db)
-
 
 def ensure_review_likes_indexes(db: Database[Any] | None = None) -> None:
     """Create unique and query indexes on review_likes idempotently."""
     target_db = _resolve_db(db)
+    ensure_indexes_once(target_db, "review_likes", _create_review_likes_indexes)
+
+
+def _create_review_likes_indexes(target_db: Database[Any]) -> None:
     try:
         target_db[REVIEW_LIKES_COLLECTION].create_indexes(
             [

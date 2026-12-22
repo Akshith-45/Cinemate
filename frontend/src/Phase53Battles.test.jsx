@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import QuizLobbyPage from "./pages/QuizLobbyPage";
 import QuizRoomPage from "./pages/QuizRoomPage";
+import QuizResultScreen from "./components/QuizResultScreen";
 
 const mocks = vi.hoisted(() => ({
   fetchMyQuizRooms: vi.fn(),
@@ -156,5 +157,83 @@ describe("Phase 5.3 CineMate Movie Battles", () => {
 
     expect(await screen.findByText(/Match Review & Explanations/i)).toBeTruthy();
     expect(screen.getAllByText(/185 pts/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByTestId("quiz-result-victory")).toBeTruthy();
+  });
+
+  it("renders Victory, Defeat, and Draw result screens with real match stats", () => {
+    const onNextMatch = vi.fn();
+    const onReviewAnswers = vi.fn();
+
+    const baseRoom = {
+      room_code: "42",
+      question_count: 10,
+      participants: [
+        { user_id: "u1", username: "aarav", score: 1500, correct_count: 9, streak: 7 },
+        { user_id: "u2", username: "diya", score: 900, correct_count: 5 },
+      ],
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <QuizResultScreen
+          room={baseRoom}
+          currentUserId="u1"
+          busy={false}
+          onNextMatch={onNextMatch}
+          onReviewAnswers={onReviewAnswers}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId("quiz-result-victory")).toBeTruthy();
+    expect(screen.getByTestId("quiz-victory-quote").textContent).toBe(
+      "YOU DEFEATED THE LARPER. THE LARPER HAS BEEN NEUTRALIZED. YOU CAUGHT BRO LARPING IN 4K."
+    );
+    expect(screen.getByText(/YOU MOGGED OPPONENT/i)).toBeTruthy();
+    expect(screen.getAllByText(/@diya/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("+1,500 XP")).toBeTruthy();
+    expect(screen.getByText("90%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "NEXT MATCH" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "SHARE RESULTS" })).toBeTruthy();
+
+    rerender(
+      <MemoryRouter>
+        <QuizResultScreen
+          room={baseRoom}
+          currentUserId="u2"
+          busy={false}
+          onNextMatch={onNextMatch}
+          onReviewAnswers={onReviewAnswers}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId("quiz-result-defeat")).toBeTruthy();
+    expect(screen.getByTestId("quiz-defeat-quote").textContent).toBe(
+      "IT'S OK, KEEP GOING: THE MORE YOU LARP, THE LESS YOU LARP."
+    );
+    expect(screen.getByText(/YOU GOT MOGGED BY OPPONENT/i)).toBeTruthy();
+    expect(screen.getByText("+900 XP")).toBeTruthy();
+    expect(screen.getByText("50%")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "TRY AGAIN" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "REVIEW ANSWERS" })).toBeTruthy();
+
+    rerender(
+      <MemoryRouter>
+        <QuizResultScreen
+          room={{
+            ...baseRoom,
+            participants: [
+              { user_id: "u1", username: "aarav", score: 1000, correct_count: 7 },
+              { user_id: "u2", username: "diya", score: 1000, correct_count: 7 },
+            ],
+          }}
+          currentUserId="u1"
+          busy={false}
+          onNextMatch={onNextMatch}
+          onReviewAnswers={onReviewAnswers}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId("quiz-result-draw")).toBeTruthy();
+    expect(screen.getByText(/DEADLOCKED WITH OPPONENT/i)).toBeTruthy();
   });
 });

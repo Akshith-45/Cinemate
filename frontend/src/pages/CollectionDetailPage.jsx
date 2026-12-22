@@ -126,8 +126,12 @@ export default function CollectionDetailPage() {
   if (error || !collection) {
     return (
       <div className="stack">
-        <Link to="/collections" className="nav-link">
-          &larr; Back to Collections
+        <Link to="/collections" className="cm-back-link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+          <span>Back to Collections</span>
         </Link>
         <div className="alert alert-error section-error" role="alert">
           <span>{error || "Collection not found."}</span>
@@ -146,8 +150,12 @@ export default function CollectionDetailPage() {
   return (
     <div className="stack-lg">
       <div>
-        <Link to="/collections" className="nav-link">
-          &larr; Back to Collections
+        <Link to="/collections" className="cm-back-link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+          <span>Back to Collections</span>
         </Link>
       </div>
 

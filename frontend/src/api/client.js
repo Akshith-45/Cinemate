@@ -189,9 +189,12 @@ export async function apiRequest(path, options = {}) {
       () => executeFetch(normalizedPath, { ...options, signal: undefined }),
       {
         ttlMs: options.cacheTtlMs ?? 0,
+        staleTtlMs: options.staleTtlMs ?? 0,
+        persist: Boolean(options.persist),
         forceRefresh: Boolean(options.forceRefresh),
         signal: options.signal,
         cooldownMs: options.cooldownMs,
+        onRevalidate: options.onRevalidate,
       }
     );
   }

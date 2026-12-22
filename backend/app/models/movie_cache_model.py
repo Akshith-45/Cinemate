@@ -13,6 +13,7 @@ from pymongo.errors import PyMongoError
 
 from app.extensions import mongo
 from app.models.user_model import utc_now
+from app.utils.db_indexes import ensure_indexes_once
 from app.utils.errors import DatabaseConnectionError, ValidationError
 
 logger = logging.getLogger(__name__)
@@ -80,9 +81,7 @@ def _serialize_cache_doc(doc: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def ensure_movie_cache_indexes(db: Database[Any] | None = None) -> None:
-    """Create unique cache_key and TTL expires_at indexes idempotently."""
-    target_db = _resolve_db(db)
+def _create_movie_cache_indexes(target_db: Database[Any]) -> None:
     try:
         target_db[MOVIE_CACHE_COLLECTION].create_indexes(
             [
@@ -113,6 +112,12 @@ def ensure_movie_cache_indexes(db: Database[Any] | None = None) -> None:
                 "error_type": type(exc).__name__,
             },
         ) from exc
+
+
+def ensure_movie_cache_indexes(db: Database[Any] | None = None) -> None:
+    """Create unique cache_key and TTL expires_at indexes idempotently."""
+    target_db = _resolve_db(db)
+    ensure_indexes_once(target_db, "movie_cache", _create_movie_cache_indexes)
 
 
 def get_cached_response(

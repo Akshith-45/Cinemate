@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 import logging
 import math
 import re
 from typing import Any
 
-from flask import current_app
+from flask import current_app, has_app_context
 
+from app.models.movie_cache_model import get_cached_response, upsert_cache_entry
 from app.models.movie_feature_model import list_movie_features
 from app.models.user_movie_state_model import list_user_movie_states
 from app.services import (
@@ -23,6 +25,7 @@ from app.services.recommendation_ranking import (
     resolve_ranking_config,
 )
 from app.utils.errors import AppError, ValidationError
+from app.utils.release_eligibility import is_title_released
 from app.utils.validators import (
     validate_media_type,
     validate_number_range,
@@ -475,6 +478,8 @@ def _load_candidate_features(
 
     deduped: dict[tuple[str, int], dict[str, Any]] = {}
     for feature in candidates:
+        if not is_title_released(feature):
+            continue
         key = (feature["media_type"], int(feature["tmdb_id"]))
         if key not in deduped:
             deduped[key] = feature
@@ -560,6 +565,11 @@ def get_recommendations(
         for state in states
         if state.get("watched")
     }
+    watchlist_keys: set[tuple[str, int]] = {
+        (state["media_type"], int(state["tmdb_id"]))
+        for state in states
+        if state.get("in_watchlist")
+    }
     feedback_map = recommendation_feedback_service.get_feedback_map(
         oid,
         media_type=None if normalized_media == "all" else normalized_media,
@@ -572,6 +582,15 @@ def get_recommendations(
         allow_tmdb_fallback=allow_tmdb_fallback,
     )
 
+    # Identify collections/franchises from user's positively engaged watched titles
+    watched_collections: dict[int, str] = {}
+    for feat in candidates:
+        fkey = (feat["media_type"], int(feat["tmdb_id"]))
+        if fkey in watched_map:
+            col = feat.get("belongs_to_collection")
+            if isinstance(col, dict) and isinstance(col.get("id"), int):
+                watched_collections[int(col["id"])] = feat.get("title") or col.get("name") or "this series"
+
     ranking_config = resolve_ranking_config(
         diversity_strength=diversity_strength,
         novelty_strength=novelty_strength,
@@ -582,6 +601,8 @@ def get_recommendations(
     features_by_key: dict[tuple[str, int], dict[str, Any]] = {}
 
     for feature in candidates:
+        if not is_title_released(feature):
+            continue
         key = (feature["media_type"], int(feature["tmdb_id"]))
         features_by_key[key] = feature
         fb = feedback_map.get(key)
@@ -616,6 +637,22 @@ def get_recommendations(
             watch_count=watch_count,
             fallback_used=fallback_used,
         )
+        scored["in_watchlist"] = key in watchlist_keys
+        scored["franchise_continuation"] = False
+        col = feature.get("belongs_to_collection")
+        if (
+            not already_watched
+            and isinstance(col, dict)
+            and isinstance(col.get("id"), int)
+            and int(col["id"]) in watched_collections
+        ):
+            prior_title = watched_collections[int(col["id"])]
+            col_name = col.get("name") or "the same franchise"
+            scored["content_score"] = round(float(scored["content_score"]) + 1.25, 4)
+            scored["franchise_continuation"] = True
+            scored["explanation"] = f"Continuation in {col_name} after {prior_title}."
+        elif scored["in_watchlist"] and not already_watched:
+            scored["explanation"] = f"{scored.get('explanation', '')} (In your watchlist)".strip()
         if fb_type == "disliked":
             scored["content_score"] = round(float(scored["content_score"]) - 2.5, 4)
             scored["user_feedback"] = "disliked"
@@ -799,6 +836,8 @@ def get_hybrid_recommendations(
 
     merged_by_key: dict[tuple[str, int], dict[str, Any]] = {}
     for item in content_result["items"]:
+        if not is_title_released(item):
+            continue
         key = (item["media_type"], int(item["tmdb_id"]))
         collab_info = collab_candidates.get(key)
         c_score = float(item.get("score", 0.0))
@@ -939,3 +978,202 @@ def get_recommendation_explanation(
         "similar_user_support": supporters,
         "fallback_used": fallback_used,
     }
+
+
+_THEATRICAL_MAJOR_GENRES: frozenset[int] = frozenset({878, 28, 12, 14})
+_THEATRICAL_WINDOW_DAYS = 60
+
+
+def _has_verified_theatrical_release(details: dict[str, Any], region: str, today_iso: str) -> bool:
+    """Verify TMDB release_dates confirm theatrical (type 2/3) release on or before today, not OTT-only."""
+    status_lower = str(details.get("status") or "").strip().lower()
+    if status_lower in {"planned", "in production", "rumored", "canceled", "cancelled"}:
+        return False
+    results = ((details.get("release_dates") or {}).get("results") or [])
+    if not results:
+        # If TMDB release_dates breakdown is absent, rely on now_playing + release_date <= today.
+        return True
+
+    region_entries = [
+        r for r in results if str(r.get("iso_3166_1") or "").upper() == region.upper()
+    ]
+    entries_to_check = region_entries or results
+
+    has_theatrical = False
+    has_only_digital = False
+    for entry in entries_to_check:
+        for rd in entry.get("release_dates") or []:
+            rtype = rd.get("type")
+            rdate = str(rd.get("release_date") or "")[:10]
+            if rtype in {2, 3} and (not rdate or rdate <= today_iso):
+                has_theatrical = True
+            elif rtype == 4:
+                has_only_digital = True
+
+    if has_theatrical:
+        return True
+    if has_only_digital:
+        return False
+    return True
+
+
+def get_theatrical_spotlight(
+    *,
+    region: str = "IN",
+    language: str = "en-US",
+    use_cache: bool | None = None,
+) -> dict[str, Any]:
+    """Dynamically select major, high-profile movies currently playing in cinemas (prioritising India)."""
+    target_region = str(region or "IN").strip().upper() or "IN"
+    today = datetime.now(timezone.utc).date()
+    today_iso = today.isoformat()
+    cache_enabled = (
+        (not current_app.testing if has_app_context() else False)
+        if use_cache is None
+        else bool(use_cache)
+    )
+    cache_key = f"catalog:theatrical_spotlight:{target_region}:{today_iso}:{language}"
+
+    if cache_enabled:
+        try:
+            cached = get_cached_response(cache_key)
+            if cached and isinstance(cached.get("response_data"), dict):
+                return cached["response_data"]
+        except Exception:
+            pass
+
+    try:
+        now_playing = tmdb_service.get_now_playing_movies(
+            page=1, language=language, region=target_region
+        )
+    except AppError:
+        now_playing = {"results": []}
+
+    try:
+        trending = tmdb_service.get_trending(
+            media_type="movie", time_window="day", page=1, language=language
+        )
+    except AppError:
+        trending = {"results": []}
+
+    trending_ranks: dict[int, int] = {}
+    for idx, item in enumerate((trending or {}).get("results") or []):
+        if isinstance(item, dict) and item.get("id") and item.get("media_type", "movie") != "tv":
+            trending_ranks[int(item["id"])] = idx
+
+    preliminary: list[dict[str, Any]] = []
+    for item in (now_playing or {}).get("results") or []:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        if item.get("media_type") == "tv":
+            continue
+        title = str(item.get("title") or "").strip()
+        overview = str(item.get("overview") or "").strip()
+        backdrop = item.get("backdrop_path")
+        raw_rel = str(item.get("release_date") or "").strip()[:10]
+        if not title or not overview or not backdrop or not raw_rel:
+            continue
+        if not is_title_released(item):
+            continue
+        try:
+            rel_date = date.fromisoformat(raw_rel)
+        except ValueError:
+            continue
+        days_in_theaters = (today - rel_date).days
+        if days_in_theaters < 0 or days_in_theaters > _THEATRICAL_WINDOW_DAYS:
+            continue
+
+        pop = float(item.get("popularity") or 0.0)
+        votes = int(item.get("vote_count") or 0)
+        genre_ids = set(item.get("genre_ids") or [])
+        is_trending = int(item["id"]) in trending_ranks
+        if pop < 80.0 and not (
+            pop >= 35.0 and (is_trending or bool(genre_ids & _THEATRICAL_MAJOR_GENRES) or votes >= 500)
+        ):
+            continue
+
+        preliminary.append(item)
+
+    preliminary.sort(key=lambda m: float(m.get("popularity") or 0.0), reverse=True)
+
+    verified: list[dict[str, Any]] = []
+    for item in preliminary[:6]:
+        mid = int(item["id"])
+        details: dict[str, Any] = {}
+        try:
+            details = tmdb_service.get_movie_details(
+                mid, language=language, append_to_response="release_dates"
+            )
+        except AppError:
+            details = {}
+
+        if details and not _has_verified_theatrical_release(details, target_region, today_iso):
+            continue
+
+        pop = float(details.get("popularity") or item.get("popularity") or 0.0)
+        budget = int(details.get("budget") or 0)
+        has_collection = bool(details.get("belongs_to_collection"))
+        genre_ids = {g["id"] for g in (details.get("genres") or []) if g.get("id")} or set(
+            item.get("genre_ids") or []
+        )
+        t_rank = trending_ranks.get(mid)
+
+        score = pop
+        if t_rank is not None:
+            score += max(0.0, 500.0 - t_rank * 40.0)
+        if has_collection:
+            score += 350.0
+        if budget >= 50_000_000:
+            score += 250.0
+        if genre_ids & _THEATRICAL_MAJOR_GENRES:
+            score += 120.0
+
+        verified.append(
+            {
+                "id": mid,
+                "media_type": "movie",
+                "title": str(details.get("title") or item.get("title") or "").strip(),
+                "tagline": str(details.get("tagline") or "").strip(),
+                "overview": str(details.get("overview") or item.get("overview") or "").strip(),
+                "backdrop_path": details.get("backdrop_path") or item.get("backdrop_path"),
+                "poster_path": details.get("poster_path") or item.get("poster_path"),
+                "release_date": str(details.get("release_date") or item.get("release_date") or "").strip()[:10],
+                "popularity": round(pop, 2),
+                "theatrical_region": target_region,
+                "now_showing": True,
+                "is_franchise": has_collection,
+                "_score": score,
+            }
+        )
+
+    verified.sort(key=lambda c: (-c["_score"], -c["popularity"], c["id"]))
+    clean_candidates = [{k: v for k, v in c.items() if k != "_score"} for c in verified]
+
+    spotlight = None
+    if clean_candidates:
+        blockbuster_pool = [c for c in clean_candidates if float(c.get("popularity") or 0.0) >= 150.0]
+        top_pool = blockbuster_pool[:4] if blockbuster_pool else clean_candidates[: min(2, len(clean_candidates))]
+        day_hash = sum(ord(ch) * (idx + 1) for idx, ch in enumerate(today_iso))
+        spotlight = top_pool[day_hash % len(top_pool)]
+
+    payload = {
+        "candidates": clean_candidates,
+        "spotlight": spotlight,
+        "region": target_region,
+        "now_showing": bool(clean_candidates),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    if cache_enabled:
+        try:
+            upsert_cache_entry(
+                cache_key=cache_key,
+                endpoint="catalog:theatrical_spotlight",
+                query_params={"region": target_region, "language": language, "date": today_iso},
+                response_data=payload,
+                ttl_seconds=10800,
+            )
+        except Exception:
+            pass
+
+    return payload

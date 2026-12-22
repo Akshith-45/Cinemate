@@ -20,6 +20,7 @@ from app.models.user_movie_state_model import (
 )
 from app.services import recommendation_feedback_service
 from app.utils.errors import ValidationError
+from app.utils.release_eligibility import is_title_released
 from app.utils.validators import validate_number_range, validate_object_id, validate_pagination_page
 
 _ALLOWED_MEDIA_FILTERS = frozenset({"all", "movie", "tv"})
@@ -367,6 +368,9 @@ def get_collaborative_recommendations(
     for item in candidate_items:
         feat = features_map.get((item["tmdb_id"], item["media_type"])) or {}
         snap = item.get("snapshot") or {}
+        rel_date = feat.get("release_date") or snap.get("release_date") or ""
+        if not is_title_released({"release_date": rel_date, "status": feat.get("status")}):
+            continue
         supporters = int(item["similar_user_support"])
         explanation = (
             f"Enjoyed by {supporters} CineMate user(s) with similar taste and rating patterns."
@@ -379,6 +383,7 @@ def get_collaborative_recommendations(
                 "media_type": item["media_type"],
                 "title": feat.get("title") or snap.get("title") or "",
                 "poster_path": feat.get("poster_path") or snap.get("poster_path"),
+                "release_date": rel_date,
                 "release_year": feat.get("release_year") or snap.get("release_year"),
                 "genres": list(feat.get("genres") or []),
                 "popularity": feat.get("popularity") or 0.0,

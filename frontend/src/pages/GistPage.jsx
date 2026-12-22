@@ -1,8 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { fetchMyGist, regenerateMyGist } from "../api/gistApi";
 import ShareableGistCard from "../components/ShareableGistCard";
 import { useAuth } from "../context/AuthContext";
+
+const HUMOUR_LEVELS = [
+  { level: 1, label: "1 · Playful" },
+  { level: 2, label: "2 · Sarcastic" },
+  { level: 3, label: "3 · Spicy" },
+  { level: 4, label: "4 · Savage" },
+  { level: 5, label: "5 · Unhinged" },
+];
+
+const GIST_LANGUAGES = [
+  { value: "en", label: "English" },
+  { value: "hi", label: "Hindi" },
+  { value: "hinglish", label: "Hinglish" },
+];
 
 export default function GistPage() {
   const { user } = useAuth();
@@ -10,16 +24,23 @@ export default function GistPage() {
   const [loading, setLoading] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
   const [error, setError] = useState("");
+  const [failedAction, setFailedAction] = useState("load");
+  const [humourLevel, setHumourLevel] = useState(null);
+  const [language, setLanguage] = useState("en");
+  const regenSeqRef = useRef(0);
 
-  const loadGist = useCallback(async (signal) => {
+  const loadGist = useCallback(async (signal, { forceRefresh = false } = {}) => {
     setLoading(true);
     setError("");
     try {
-      const res = await fetchMyGist({ signal });
-      if (!signal?.aborted) setGist(res.gist || null);
+      const res = await fetchMyGist({ signal, forceRefresh });
+      if (!signal?.aborted && res?.gist) {
+        setGist(res.gist);
+      }
     } catch (err) {
-      if (err?.name !== "AbortError" && !signal?.aborted) {
-        setError(err?.message || "Unable to load your cinematic Gist.");
+      if (err?.name !== "AbortError" && err?.code !== "REQUEST_ABORTED" && !signal?.aborted) {
+        setFailedAction("load");
+        setError("Unable to load your Gist right now.");
       }
     } finally {
       if (!signal?.aborted) setLoading(false);
@@ -29,19 +50,33 @@ export default function GistPage() {
   useEffect(() => {
     const controller = new AbortController();
     loadGist(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      regenSeqRef.current += 1;
+    };
   }, [loadGist]);
 
-  async function handleRegenerate() {
+  async function handleRegenerate(nextLevel = humourLevel, nextLang = language) {
+    const seq = ++regenSeqRef.current;
     setRegenerating(true);
     setError("");
     try {
-      const res = await regenerateMyGist();
-      setGist(res.gist || null);
+      const res = await regenerateMyGist({
+        humourLevel: nextLevel,
+        language: nextLang,
+      });
+      if (regenSeqRef.current === seq && res?.gist) {
+        setGist(res.gist);
+      }
     } catch (err) {
-      setError(err?.message || "Unable to regenerate your Gist right now.");
+      if (regenSeqRef.current === seq) {
+        setFailedAction("regenerate");
+        setError("Unable to refresh your Gist right now.");
+      }
     } finally {
-      setRegenerating(false);
+      if (regenSeqRef.current === seq) {
+        setRegenerating(false);
+      }
     }
   }
 
@@ -52,6 +87,9 @@ export default function GistPage() {
   const topActors = evidence.top_actors || [];
   const topCombos = evidence.top_genre_combinations || [];
   const evolving = evidence.evolving_interests || {};
+  const totalRewatches = evidence.total_rewatches ?? evidence.rewatch_count ?? 0;
+  const topCombo =
+    topCombos[0]?.combo || topCombos[0]?.combination || topCombos[0]?.name || "";
   const isInsufficient = Boolean(gist?.insufficient_activity || gistBody?.status === "insufficient_activity");
 
   return (
@@ -71,29 +109,91 @@ export default function GistPage() {
             type="button"
             className="button"
             disabled={loading || regenerating}
-            onClick={handleRegenerate}
+            onClick={() => handleRegenerate()}
           >
             {regenerating ? "Regenerating..." : "Regenerate Gist"}
           </button>
         </div>
       </div>
 
-      {error && (
+      <div className="card gist-controls-bar" role="region" aria-label="Gist humour and language controls">
+        <div className="gist-control-group">
+          <span className="muted" style={{ fontSize: "0.82rem", fontWeight: 600 }}>Humour Level</span>
+          <div className="pill-row">
+            {HUMOUR_LEVELS.map((item) => {
+              const activeLevel = humourLevel ?? gistBody?.humour_intensity?.level;
+              return (
+                <button
+                  key={item.level}
+                  type="button"
+                  className={`pill ${Number(activeLevel) === item.level ? "pill-active" : ""}`}
+                  disabled={regenerating}
+                  onClick={() => {
+                    setHumourLevel(item.level);
+                    handleRegenerate(item.level, language);
+                  }}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="gist-control-group">
+          <span className="muted" style={{ fontSize: "0.82rem", fontWeight: 600 }}>Language</span>
+          <div className="pill-row">
+            {GIST_LANGUAGES.map((lang) => (
+              <button
+                key={lang.value}
+                type="button"
+                className={`pill ${language === lang.value ? "pill-active" : ""}`}
+                disabled={regenerating}
+                onClick={() => {
+                  setLanguage(lang.value);
+                  handleRegenerate(humourLevel, lang.value);
+                }}
+              >
+                {lang.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {error && gist && (
         <div className="alert alert-error section-error" role="alert">
           <span>{error}</span>
-          <button type="button" className="button button-secondary" onClick={() => loadGist()}>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => (failedAction === "regenerate" ? handleRegenerate() : loadGist(undefined, { forceRefresh: true }))}
+          >
             Retry
           </button>
         </div>
       )}
 
-      {loading ? (
-        <div className="card">
-          <p className="muted">Analysing your CineMate watch history...</p>
+      {loading && !gist ? (
+        <div className="card stack" data-testid="gist-skeleton" aria-busy="true" aria-label="Loading Gist">
+          <div className="skeleton-pill" />
+          <div className="skeleton-line skeleton-line-lg" />
+          <div className="skeleton-line" />
+          <div className="skeleton-line skeleton-line-sm" />
         </div>
       ) : !gist ? (
-        <div className="card empty-state">
-          <p className="muted">No cinematic Gist available yet.</p>
+        <div className="card empty-state stack-sm" role="status">
+          <p className="muted" style={{ margin: 0 }}>
+            {error || "No cinematic Gist available yet."}
+          </p>
+          <div>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => (failedAction === "regenerate" ? handleRegenerate() : loadGist(undefined, { forceRefresh: true }))}
+            >
+              Retry
+            </button>
+          </div>
         </div>
       ) : isInsufficient ? (
         <section className="card stack">
@@ -111,152 +211,146 @@ export default function GistPage() {
         </section>
       ) : (
         <>
-          <section className="card stack">
-            <div className="section-header">
-              <span className="badge">
+          <section className="card cm-gist-main-card">
+            <div className="cm-gist-meta-bar">
+              <span className="badge cm-gist-confidence-pill">
                 Confidence: {Math.round(Number(gist.confidence || 0) * 100)}% &middot;{" "}
                 {evidence.watched_count ?? 0} watched titles
               </span>
-              <span className="muted" style={{ fontSize: "0.82rem" }}>
-                Version {gist.version || 1} &middot; Source: {gistBody.provider_used || gist.provider_used || "evidence_composer"}
+              <span className="cm-gist-version-label">
+                Version {gist.version || 1} &middot;{" "}
+                {(() => {
+                  if (gistBody.provider_status === "fallback") {
+                    return "Evidence-based fallback";
+                  }
+                  const rawProvider = String(gistBody.provider_used || gist.provider_used || "").trim().toLowerCase();
+                  if (rawProvider === "gemini") return "Generated with Gemini";
+                  if (rawProvider === "groq") return "Generated with Groq";
+                  if (rawProvider) return `Generated with ${rawProvider.charAt(0).toUpperCase()}${rawProvider.slice(1)}`;
+                  return "Generated with Gemini";
+                })()}
               </span>
             </div>
 
-            <h2 style={{ margin: 0, fontSize: "1.75rem" }}>{gistBody.title}</h2>
-            {gistBody.allegation && (
-              <p style={{ margin: 0, fontWeight: 600 }}>
-                {gistBody.allegation}
-              </p>
-            )}
-            {gistBody.roast && (
-              <p className="overview-text" style={{ margin: 0 }}>
-                {gistBody.roast}
-              </p>
-            )}
-            {gistBody.punchline && (
-              <p className="overview-text" style={{ fontStyle: "italic" }}>
-                &ldquo;{gistBody.punchline}&rdquo;
-              </p>
-            )}
+            <div className="cm-gist-hero-copy">
+              <h2 className="cm-gist-title">{gistBody.headline || gistBody.title}</h2>
+              {(gistBody.vibe_summary || gistBody.allegation) && (
+                <p className="cm-gist-allegation">
+                  {gistBody.vibe_summary || gistBody.allegation}
+                </p>
+              )}
+              {(gistBody.narrative || gistBody.roast) && (
+                <div className="stack-xs">
+                  {String(gistBody.narrative || gistBody.roast)
+                    .split(/\n{2,}/)
+                    .filter((para) => para.trim())
+                    .map((para, idx) => (
+                      <p key={idx} className="overview-text cm-gist-roast">
+                        {para.trim()}
+                      </p>
+                    ))}
+                </div>
+              )}
+              {(gistBody.verdict_line || gistBody.punchline) && (
+                <p className="overview-text cm-gist-quote">
+                  &ldquo;{gistBody.verdict_line || gistBody.punchline}&rdquo;
+                </p>
+              )}
+            </div>
 
-            {gistBody.allegations?.length > 0 && (
-              <div className="stack-xs">
-                <h3>The Evidence Against You</h3>
+            {(gistBody.observations || gistBody.allegations)?.length > 0 && (
+              <div className="cm-gist-section stack-xs">
+                <h3 className="cm-gist-section-title">Receipts &amp; Callouts</h3>
                 <ul className="gist-allegations-list">
-                  {gistBody.allegations.map((item, idx) => (
+                  {(gistBody.observations || gistBody.allegations).map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}
                 </ul>
               </div>
             )}
 
-            {(gistBody.red_flags?.length > 0 || gistBody.green_flags?.length > 0) && (
-              <div className="gist-insights-grid">
-                {gistBody.red_flags?.length > 0 && (
-                  <div className="stack-xs">
-                    <h3>Red Flags</h3>
-                    <ul className="gist-allegations-list">
-                      {gistBody.red_flags.map((flag, idx) => (
-                        <li key={idx}>{flag}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {gistBody.green_flags?.length > 0 && (
-                  <div className="stack-xs">
-                    <h3>Green Flags</h3>
-                    <ul className="gist-allegations-list">
-                      {gistBody.green_flags.map((flag, idx) => (
-                        <li key={idx}>{flag}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {gistBody.obsessions?.length > 0 && (
-              <div className="stack-xs">
-                <h3>Cinematic Obsessions</h3>
+            {(gistBody.tags || gistBody.obsessions)?.length > 0 && (
+              <div className="cm-gist-section stack-xs">
+                <h3 className="cm-gist-section-title">Vibe &amp; Obsessions</h3>
                 <div className="chip-row">
-                  {gistBody.obsessions.map((obs, idx) => (
-                    <span key={idx} className="badge">
+                  {(gistBody.tags || gistBody.obsessions).map((obs, idx) => (
+                    <span key={idx} className="badge cm-gist-obsession-pill">
                       {obs}
                     </span>
                   ))}
                 </div>
               </div>
             )}
-
-            {gistBody.evidence_highlights?.length > 0 && (
-              <div className="stack-xs">
-                <h3>Receipts</h3>
-                <ul className="gist-allegations-list">
-                  {gistBody.evidence_highlights.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </section>
 
           <section className="gist-insights-grid">
-            <div className="card stack-sm">
+            <div className="card cm-gist-insight-card stack-sm">
               <h3>Favourite Genres</h3>
               {topGenres.length === 0 ? (
                 <p className="muted">Not enough genre signal yet.</p>
               ) : (
-                <div className="chip-row">
+                <div className="cm-genre-pill-list">
                   {topGenres.map((g) => (
-                    <span key={g.name || g} className="badge">
-                      {g.name || g}
-                      {g.count ? ` (${g.count})` : ""}
+                    <span key={g.name || g} className="cm-genre-pill">
+                      <span>{g.name || g}</span>
+                      {g.count ? <span className="cm-genre-count">{g.count}</span> : null}
                     </span>
                   ))}
                 </div>
               )}
               {topCombos.length > 0 && (
-                <p className="muted" style={{ fontSize: "0.85rem", margin: 0 }}>
-                  Top combo: {topCombos[0].combination || topCombos[0].name}
+                <p className="cm-gist-subnote">
+                  Top combo: {topCombo}
                 </p>
               )}
             </div>
 
-            <div className="card stack-sm">
+            <div className="card cm-gist-insight-card stack-sm">
               <h3>Directors &amp; Actors</h3>
               {topDirectors.length === 0 && topActors.length === 0 ? (
                 <p className="muted">Watch more titles to surface recurring directors and actors.</p>
               ) : (
-                <div className="stack-xs">
+                <div className="cm-credits-stack">
                   {topDirectors.length > 0 && (
-                    <div>
-                      <span className="muted" style={{ fontSize: "0.82rem" }}>Directors: </span>
-                      <strong>{topDirectors.map((d) => d.name || d).join(", ")}</strong>
+                    <div className="cm-credit-group">
+                      <span className="cm-credit-label">Directors</span>
+                      <p className="cm-credit-names">
+                        {topDirectors.map((d) => d.name || d).join(", ")}
+                      </p>
                     </div>
                   )}
                   {topActors.length > 0 && (
-                    <div>
-                      <span className="muted" style={{ fontSize: "0.82rem" }}>Actors: </span>
-                      <strong>{topActors.map((a) => a.name || a).join(", ")}</strong>
+                    <div className="cm-credit-group">
+                      <span className="cm-credit-label">Actors</span>
+                      <p className="cm-credit-names">
+                        {topActors.map((a) => a.name || a).join(", ")}
+                      </p>
                     </div>
                   )}
                 </div>
               )}
             </div>
 
-            <div className="card stack-sm">
+            <div className="card cm-gist-insight-card stack-sm">
               <h3>Viewing Behaviour</h3>
-              <p className="muted" style={{ margin: 0 }}>
-                Watched: <strong>{evidence.watched_count ?? 0}</strong> &middot; Rewatches:{" "}
-                <strong>{evidence.rewatch_count ?? 0}</strong>
-              </p>
-              {typeof evidence.average_rating === "number" && (
-                <p className="muted" style={{ margin: 0 }}>
-                  Average rating: <strong>{evidence.average_rating.toFixed(1)}/10</strong>
-                </p>
-              )}
+              <div className="cm-stat-row">
+                <div className="cm-stat-box">
+                  <span className="cm-stat-value">{evidence.watched_count ?? 0}</span>
+                  <span className="cm-stat-label">Watched</span>
+                </div>
+                <div className="cm-stat-box">
+                  <span className="cm-stat-value">{totalRewatches}</span>
+                  <span className="cm-stat-label">Rewatches</span>
+                </div>
+                {typeof evidence.average_rating === "number" && (
+                  <div className="cm-stat-box">
+                    <span className="cm-stat-value">{evidence.average_rating.toFixed(1)}/10</span>
+                    <span className="cm-stat-label">Avg Rating</span>
+                  </div>
+                )}
+              </div>
               {evolving.rising_genres?.length > 0 && (
-                <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
+                <p className="cm-gist-subnote">
                   Rising interest: {evolving.rising_genres.join(", ")}
                 </p>
               )}

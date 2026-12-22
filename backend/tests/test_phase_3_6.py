@@ -76,6 +76,7 @@ def _seed_diverse_catalog() -> None:
             feature_data={
                 "title": title,
                 "release_year": 2013,
+                "release_date": "2013-01-01",
                 "original_language": "en",
                 "popularity": pop,
                 "vote_average": vote,

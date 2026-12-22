@@ -68,8 +68,10 @@ ALLOWED_APPEND_TO_RESPONSE: frozenset[str] = frozenset(
 
 
 def _get_tmdb_settings() -> dict[str, Any]:
-    """Read and validate TMDB client settings from Flask app config."""
-    token = str(current_app.config.get("TMDB_ACCESS_TOKEN", "")).strip()
+    """Read and validate TMDB client settings from dynamic integration config / Flask app config."""
+    from app.services.integration_config_service import get_active_credential
+
+    token = get_active_credential("tmdb")
     if not token:
         raise ConfigurationError(
             message="TMDB is not configured on the server (TMDB_ACCESS_TOKEN missing)."
@@ -625,8 +627,12 @@ def discover_movies(
     year: Any = None,
     genre_ids: Any = None,
     language: str = "en-US",
+    with_original_language: str | None = None,
+    primary_release_date_gte: str | None = None,
+    primary_release_date_lte: str | None = None,
     region: str | None = None,
     min_vote_average: float | None = None,
+    vote_average_gte: float | None = None,
     min_vote_count: int | None = None,
     include_adult: bool = False,
 ) -> dict[str, Any]:
@@ -648,11 +654,18 @@ def discover_movies(
         params["primary_release_year"] = validated_year
     if validated_genres:
         params["with_genres"] = ",".join(str(gid) for gid in validated_genres)
+    if with_original_language is not None and str(with_original_language).strip():
+        params["with_original_language"] = str(with_original_language).strip().lower()[:5]
+    if primary_release_date_gte is not None and str(primary_release_date_gte).strip():
+        params["primary_release_date.gte"] = str(primary_release_date_gte).strip()[:10]
+    if primary_release_date_lte is not None and str(primary_release_date_lte).strip():
+        params["primary_release_date.lte"] = str(primary_release_date_lte).strip()[:10]
     if region is not None:
         params["region"] = validate_country_code(region, field_name="region")
-    if min_vote_average is not None:
+    effective_min_vote = min_vote_average if min_vote_average is not None else vote_average_gte
+    if effective_min_vote is not None:
         params["vote_average.gte"] = float(
-            validate_number_range(min_vote_average, "min_vote_average", min_val=0.0, max_val=10.0)
+            validate_number_range(effective_min_vote, "min_vote_average", min_val=0.0, max_val=10.0)
         )
     if min_vote_count is not None:
         params["vote_count.gte"] = int(
@@ -898,4 +911,14 @@ def get_person_details(person_id: Any, *, language: str = "en-US") -> dict[str, 
             "language": validated_lang,
             "append_to_response": "combined_credits",
         },
+    )
+
+
+def get_collection_details(collection_id: Any, *, language: str = "en-US") -> dict[str, Any]:
+    """Fetch TMDB collection metadata and ordered parts for franchise/sequel detection."""
+    cid = validate_tmdb_id(collection_id, field_name="collection_id")
+    validated_lang = validate_language_code(language, field_name="language")
+    return _fetch_tmdb(
+        f"/collection/{cid}",
+        params={"language": validated_lang},
     )

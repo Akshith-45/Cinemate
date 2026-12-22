@@ -20,17 +20,10 @@ import ReviewCard from "../components/ReviewCard";
 import ReviewCommentsModal from "../components/ReviewCommentsModal";
 import ReviewFormModal from "../components/ReviewFormModal";
 import { useAuth } from "../context/AuthContext";
+import { formatNumericDate } from "../utils/dateFormat";
 
 function formatJoinedDate(isoDate) {
-  if (!isoDate) return "";
-  try {
-    return new Date(isoDate).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-    });
-  } catch {
-    return "";
-  }
+  return formatNumericDate(isoDate, "");
 }
 
 export default function ProfilePage() {
@@ -641,57 +634,39 @@ export default function ProfilePage() {
                 )}
               </div>
 
-              <h2 style={{ margin: 0, fontSize: "1.6rem" }}>{gistBody.title}</h2>
-              {gistBody.allegation && (
-                <p style={{ margin: 0, fontWeight: 600 }}>{gistBody.allegation}</p>
+              <h2 style={{ margin: 0, fontSize: "1.6rem" }}>{gistBody.headline || gistBody.title}</h2>
+              {(gistBody.vibe_summary || gistBody.allegation) && (
+                <p style={{ margin: 0, fontWeight: 600 }}>{gistBody.vibe_summary || gistBody.allegation}</p>
               )}
-              {gistBody.roast && (
-                <p className="overview-text" style={{ margin: 0 }}>
-                  {gistBody.roast}
-                </p>
+              {(gistBody.narrative || gistBody.roast) && (
+                <div className="stack-xs">
+                  {String(gistBody.narrative || gistBody.roast)
+                    .split(/\n{2,}/)
+                    .filter((para) => para.trim())
+                    .map((para, idx) => (
+                      <p key={idx} className="overview-text" style={{ margin: 0 }}>
+                        {para.trim()}
+                      </p>
+                    ))}
+                </div>
               )}
 
-              {gistBody.allegations?.length > 0 && (
+              {(gistBody.observations || gistBody.allegations)?.length > 0 && (
                 <div className="stack-xs">
-                  <h3>The Evidence Against {isOwnProfile ? "You" : displayName}</h3>
+                  <h3>Receipts &amp; Callouts</h3>
                   <ul className="gist-allegations-list">
-                    {gistBody.allegations.map((item, idx) => (
+                    {(gistBody.observations || gistBody.allegations).map((item, idx) => (
                       <li key={idx}>{item}</li>
                     ))}
                   </ul>
                 </div>
               )}
 
-              {(gistBody.red_flags?.length > 0 || gistBody.green_flags?.length > 0) && (
-                <div className="gist-insights-grid">
-                  {gistBody.red_flags?.length > 0 && (
-                    <div className="stack-xs">
-                      <h3>Red Flags</h3>
-                      <ul className="gist-allegations-list">
-                        {gistBody.red_flags.map((flag, idx) => (
-                          <li key={idx}>{flag}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {gistBody.green_flags?.length > 0 && (
-                    <div className="stack-xs">
-                      <h3>Green Flags</h3>
-                      <ul className="gist-allegations-list">
-                        {gistBody.green_flags.map((flag, idx) => (
-                          <li key={idx}>{flag}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {gistBody.obsessions?.length > 0 && (
+              {(gistBody.tags || gistBody.obsessions)?.length > 0 && (
                 <div className="stack-xs">
-                  <h3>Cinematic Obsessions</h3>
+                  <h3>Vibe &amp; Obsessions</h3>
                   <div className="chip-row">
-                    {gistBody.obsessions.map((obs, idx) => (
+                    {(gistBody.tags || gistBody.obsessions).map((obs, idx) => (
                       <span key={idx} className="badge">
                         {obs}
                       </span>
@@ -700,20 +675,9 @@ export default function ProfilePage() {
                 </div>
               )}
 
-              {gistBody.evidence_highlights?.length > 0 && (
-                <div className="stack-xs">
-                  <h3>Movie Receipts</h3>
-                  <ul className="gist-allegations-list">
-                    {gistBody.evidence_highlights.map((item, idx) => (
-                      <li key={idx}>{item}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {gistBody.punchline && (
+              {(gistBody.verdict_line || gistBody.punchline) && (
                 <p className="overview-text" style={{ fontStyle: "italic", margin: 0 }}>
-                  &ldquo;{gistBody.punchline}&rdquo;
+                  &ldquo;{gistBody.verdict_line || gistBody.punchline}&rdquo;
                 </p>
               )}
             </div>

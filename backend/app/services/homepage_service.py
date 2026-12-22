@@ -13,6 +13,7 @@ from app.services import (
     taste_profile_service,
 )
 from app.utils.errors import NotFoundError, ValidationError
+from app.utils.release_eligibility import filter_released_items
 from app.utils.validators import validate_number_range, validate_object_id, validate_pagination_page
 
 _ALLOWED_MEDIA_FILTERS = frozenset({"all", "movie", "tv"})
@@ -45,6 +46,22 @@ SECTION_DEFINITIONS: dict[str, dict[str, str]] = {
     "directors_to_explore": {
         "title": "Directors You Should Explore",
         "subtitle": "Films and series from filmmakers aligned with your taste.",
+    },
+    "featuring_favourite_actors": {
+        "title": "Featuring Actors You Love",
+        "subtitle": "Titles starring actors from your favourite films and preferences.",
+    },
+    "more_from_favourite_franchises": {
+        "title": "More From Your Favourite Franchises",
+        "subtitle": "Sequels and connected chapters from series you started.",
+    },
+    "popular_in_preferred_languages": {
+        "title": "Popular in Your Preferred Languages",
+        "subtitle": "Top matches in the languages you watch and prefer.",
+    },
+    "continue_your_journey": {
+        "title": "Continue Your Movie Journey",
+        "subtitle": "Saved watchlist titles that match your current taste.",
     },
     "your_kind_of_cinema": {
         "title": "Your Kind of Cinema",
@@ -112,7 +129,8 @@ def get_personalised_homepage(
     sections: list[dict[str, Any]] = []
 
     def _add_section(key: str, items: list[dict[str, Any]], *, custom_subtitle: str | None = None) -> None:
-        if not items:
+        eligible = filter_released_items(items)
+        if not eligible:
             return
         meta = SECTION_DEFINITIONS[key]
         sections.append(
@@ -120,8 +138,8 @@ def get_personalised_homepage(
                 "key": key,
                 "title": meta["title"],
                 "subtitle": custom_subtitle or meta["subtitle"],
-                "items": items,
-                "count": len(items),
+                "items": eligible,
+                "count": len(eligible),
             }
         )
 
@@ -193,6 +211,30 @@ def get_personalised_homepage(
         if float((item.get("dimension_scores") or {}).get("directors", 0.0)) > 0
     ]
     _add_section("directors_to_explore", _dedupe_items(director_pool, seen_keys, min(limit, 4)))
+
+    # 5b. More From Your Favourite Franchises (unwatched franchise continuations)
+    franchise_pool = [item for item in hybrid_pool if item.get("franchise_continuation")]
+    _add_section("more_from_favourite_franchises", _dedupe_items(franchise_pool, seen_keys, min(limit, 5)))
+
+    # 5c. Featuring Actors You Love
+    actor_pool = [
+        item
+        for item in hybrid_pool
+        if float((item.get("dimension_scores") or {}).get("actors", 0.0)) > 0
+    ]
+    _add_section("featuring_favourite_actors", _dedupe_items(actor_pool, seen_keys, min(limit, 5)))
+
+    # 5d. Popular in Your Preferred Languages
+    lang_pool = [
+        item
+        for item in hybrid_pool
+        if float((item.get("dimension_scores") or {}).get("languages", 0.0)) > 0
+    ]
+    _add_section("popular_in_preferred_languages", _dedupe_items(lang_pool, seen_keys, min(limit, 5)))
+
+    # 5e. Continue Your Movie Journey (watchlist matches)
+    watchlist_pool = [item for item in hybrid_pool if item.get("in_watchlist")]
+    _add_section("continue_your_journey", _dedupe_items(watchlist_pool, seen_keys, min(limit, 4)))
 
     # 6. More Like Your Favourite Movies (themes / patterns / tones match)
     pattern_pool = [

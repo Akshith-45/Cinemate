@@ -1,0 +1,129 @@
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import GistPage from "./pages/GistPage";
+
+const mocks = vi.hoisted(() => ({
+  fetchMyGist: vi.fn(),
+  regenerateMyGist: vi.fn(),
+}));
+
+vi.mock("./api/gistApi", () => ({
+  fetchMyGist: mocks.fetchMyGist,
+  regenerateMyGist: mocks.regenerateMyGist,
+}));
+
+vi.mock("./context/AuthContext", () => ({
+  useAuth: () => ({
+    user: { id: "u1", username: "cine_fan", display_name: "Cine Fan" },
+    isAuthenticated: true,
+  }),
+}));
+
+describe("CineMate Gist 6.0 Page", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("renders loading skeleton, then freeform Gist 6.0 narrative, observations, and Gemini attribution", async () => {
+    let resolveLoad;
+    mocks.fetchMyGist.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        })
+    );
+
+    render(
+      <MemoryRouter>
+        <GistPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId("gist-skeleton")).toBeTruthy();
+
+    resolveLoad({
+      gist: {
+        version: 3,
+        confidence: 0.9,
+        insufficient_activity: false,
+        evidence_snapshot: {
+          watched_count: 14,
+          total_rewatches: 4,
+          average_rating: 8.2,
+          top_genres: [{ name: "Thriller", count: 7 }],
+          top_directors: [{ name: "Christopher Nolan", count: 3 }],
+          top_actors: [{ name: "Cillian Murphy", count: 3 }],
+        },
+        gist: {
+          status: "ready",
+          generation_version: "6.0",
+          provider_used: "gemini",
+          provider_status: "success",
+          humour_intensity: { level: 4, label: "Savage" },
+          language: "en",
+          headline: "Blud Pays Rent in Nolan's Timeline",
+          vibe_summary: "Fourteen watches deep and zero intention of touching grass.",
+          narrative: "Paragraph one roast.\n\nParagraph two escalation.",
+          observations: ["Gave 3/10 then rewatched it anyway."],
+          tags: ["Nolan Lore", "Aura Debt"],
+          verdict_line: "Absolute cinema, zero sleep.",
+        },
+      },
+    });
+
+    expect(await screen.findByText("Blud Pays Rent in Nolan's Timeline")).toBeTruthy();
+    expect(screen.getByText(/Generated with Gemini/i)).toBeTruthy();
+    expect(screen.getByText("Paragraph one roast.")).toBeTruthy();
+    expect(screen.getByText("Paragraph two escalation.")).toBeTruthy();
+    expect(screen.getByText("Receipts & Callouts")).toBeTruthy();
+    expect(screen.getAllByText("Gave 3/10 then rewatched it anyway.").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Vibe & Obsessions")).toBeTruthy();
+  });
+
+  it("preserves cached Gist and shows safe retry alert if regeneration fails", async () => {
+    mocks.fetchMyGist.mockResolvedValueOnce({
+      gist: {
+        version: 1,
+        confidence: 0.75,
+        insufficient_activity: false,
+        evidence_snapshot: { watched_count: 8, total_rewatches: 1 },
+        gist: {
+          status: "ready",
+          provider_used: "groq",
+          provider_status: "success",
+          humour_intensity: { level: 3, label: "Spicy" },
+          language: "en",
+          headline: "Certified Plot Overthinker",
+          vibe_summary: "Keeps pausing trailers.",
+          narrative: "Bro is cooked.",
+        },
+      },
+    });
+    mocks.regenerateMyGist.mockRejectedValueOnce(new Error("Traceback: secret stack"));
+
+    render(
+      <MemoryRouter>
+        <GistPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Certified Plot Overthinker")).toBeTruthy();
+    expect(screen.getByText(/Generated with Groq/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hinglish" }));
+
+    await waitFor(() => {
+      expect(mocks.regenerateMyGist).toHaveBeenCalledWith({
+        humourLevel: null,
+        language: "hinglish",
+      });
+    });
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText(/Traceback/i)).toBeNull();
+    expect(screen.getByText("Certified Plot Overthinker")).toBeTruthy();
+  });
+});

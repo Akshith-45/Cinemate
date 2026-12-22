@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 
 from app.extensions import mongo
 from app.models.user_model import utc_now
+from app.utils.db_indexes import ensure_indexes_once
 from app.utils.errors import DatabaseConnectionError, ValidationError
 from app.utils.validators import (
     validate_media_type,
@@ -99,6 +100,10 @@ def _serialize_user_movie_state(doc: dict[str, Any]) -> dict[str, Any]:
 def ensure_user_movie_state_indexes(db: Database[Any] | None = None) -> None:
     """Create unique and query indexes on user_movie_states idempotently."""
     target_db = _resolve_db(db)
+    ensure_indexes_once(target_db, "user_movie_states", _create_user_movie_state_indexes)
+
+
+def _create_user_movie_state_indexes(target_db: Database[Any]) -> None:
     try:
         target_db[USER_MOVIE_STATES_COLLECTION].create_indexes(
             [

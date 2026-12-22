@@ -52,6 +52,7 @@ def _seed_concentrated_catalog() -> None:
             feature_data={
                 "title": title,
                 "release_year": 2014,
+                "release_date": "2014-01-01",
                 "original_language": "en",
                 "popularity": pop,
                 "vote_average": 7.4,
@@ -81,6 +82,7 @@ def _seed_concentrated_catalog() -> None:
         feature_data={
             "title": "Coherence",
             "release_year": 2013,
+            "release_date": "2013-01-01",
             "original_language": "en",
             "popularity": 18.0,
             "vote_average": 7.6,
@@ -111,6 +113,7 @@ def _seed_concentrated_catalog() -> None:
         feature_data={
             "title": "Mega Blockbuster Comedy",
             "release_year": 2022,
+            "release_date": "2022-01-01",
             "original_language": "en",
             "popularity": 900.0,
             "vote_average": 7.0,
@@ -126,6 +129,7 @@ def _seed_concentrated_catalog() -> None:
         feature_data={
             "title": "Obscure Irrelevant Documentary",
             "release_year": 2005,
+            "release_date": "2005-01-01",
             "original_language": "fr",
             "popularity": 2.0,
             "vote_average": 6.5,
@@ -141,6 +145,7 @@ def _seed_concentrated_catalog() -> None:
         feature_data={
             "title": "Mr. Robot",
             "release_year": 2015,
+            "release_date": "2015-01-01",
             "original_language": "en",
             "popularity": 70.0,
             "vote_average": 8.2,
@@ -276,13 +281,22 @@ def test_combined_movie_tv_balance_determinism_pagination_and_small_pools(db_app
 
 def test_small_pool_missing_metadata_and_route_validation(db_app, monkeypatch):
     with db_app.app_context():
-        # Single incomplete item pool
+        # Single incomplete item pool without release_date is conservatively excluded
         upsert_movie_feature(
             888001,
             "movie",
             feature_data={"title": "Sparse Title"},
         )
         user_id = ObjectId()
+        res_unreleased = recommendation_service.get_recommendations(user_id, allow_tmdb_fallback=False)
+        assert len(res_unreleased["items"]) == 0
+
+        # Once release_date is established, sparse metadata still ranks safely
+        upsert_movie_feature(
+            888001,
+            "movie",
+            feature_data={"title": "Sparse Title", "release_date": "2020-01-01"},
+        )
         res = recommendation_service.get_recommendations(user_id, allow_tmdb_fallback=False)
         assert len(res["items"]) == 1
         assert res["items"][0]["tmdb_id"] == 888001

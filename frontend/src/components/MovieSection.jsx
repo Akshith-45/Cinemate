@@ -11,6 +11,7 @@ export default function MovieSection({
   onRetry,
   headerAction = null,
   maxItems = 12,
+  layout = "carousel",
 }) {
   const visibleMovies = useMemo(() => {
     const seen = new Set();
@@ -58,7 +59,7 @@ export default function MovieSection({
       )}
 
       {!loading && !error && visibleMovies.length > 0 && (
-        <div className="movie-grid">
+        <div className={layout === "grid" ? "movie-grid" : "movie-carousel"}>
           {visibleMovies.map((movie) => (
             <MovieCard
               key={`${movie.media_type === "tv" ? "tv" : "movie"}-${movie.id}`}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchPreferences, resetPreferences, savePreferences } from "../api/preferenceApi";
+import PersonAutocompleteField from "./PersonAutocompleteField";
 
 const GENRE_OPTIONS = [
   "Action",
@@ -90,6 +91,19 @@ function extractKeys(bucket, polarity = "positive") {
   return list.map((item) => item?.key || "").filter(Boolean);
 }
 
+function extractPersonItems(bucket, polarity = "positive") {
+  const list = bucket?.[polarity];
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) => {
+      const label = item?.label || item?.name || item?.key || "";
+      const key = item?.key || label;
+      if (!label) return null;
+      return { key, id: item?.id, label };
+    })
+    .filter(Boolean);
+}
+
 function toggleInList(list, value) {
   const lower = value.toLowerCase();
   const exists = list.some((v) => v.toLowerCase() === lower);
@@ -114,8 +128,6 @@ export default function PreferenceEditor({
   const [patterns, setPatterns] = useState([]);
   const [directors, setDirectors] = useState([]);
   const [actors, setActors] = useState([]);
-  const [directorInput, setDirectorInput] = useState("");
-  const [actorInput, setActorInput] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -129,8 +141,8 @@ export default function PreferenceEditor({
         setThemes(extractLabels(prefs.themes, "positive"));
         setTones(extractLabels(prefs.tones, "positive"));
         setPatterns(extractLabels(prefs.storytelling_patterns, "positive"));
-        setDirectors(extractLabels(prefs.directors, "positive"));
-        setActors(extractLabels(prefs.actors, "positive"));
+        setDirectors(extractPersonItems(prefs.directors, "positive"));
+        setActors(extractPersonItems(prefs.actors, "positive"));
       })
       .catch((err) => {
         if (err?.name === "AbortError" || controller.signal.aborted) return;
@@ -176,8 +188,16 @@ export default function PreferenceEditor({
         themes: { positive: themes },
         tones: { positive: tones },
         storytelling_patterns: { positive: patterns },
-        directors: { positive: directors },
-        actors: { positive: actors },
+        directors: {
+          positive: directors.map((d) =>
+            d.id ? { key: d.key, id: d.id, label: d.label } : d.label
+          ),
+        },
+        actors: {
+          positive: actors.map((a) =>
+            a.id ? { key: a.key, id: a.id, label: a.label } : a.label
+          ),
+        },
       });
       setStatusMessage("Taste preferences saved.");
       if (onSaved) onSaved(saved);
@@ -324,72 +344,56 @@ export default function PreferenceEditor({
 
       <div className="stack-xs">
         <strong>Favourite Directors</strong>
-        <div className="genre-chips" role="group" aria-label="Favourite directors">
-          {Array.from(new Set([...SUGGESTED_DIRECTORS, ...directors])).map((dir) => {
-            const active = directors.some((d) => d.toLowerCase() === dir.toLowerCase());
-            return (
-              <button
-                key={dir}
-                type="button"
-                className={`chip ${active ? "chip-active" : ""}`}
-                onClick={() => setDirectors((prev) => toggleInList(prev, dir))}
-              >
-                {dir}
-              </button>
-            );
-          })}
-        </div>
-        <div className="inline-add-row">
-          <input
-            type="text"
-            value={directorInput}
-            onChange={(e) => setDirectorInput(e.target.value)}
-            placeholder="Add another director..."
-            aria-label="Add favourite director"
-          />
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => addCustomItem(directorInput, setDirectors, setDirectorInput)}
-          >
-            Add
-          </button>
-        </div>
+        <PersonAutocompleteField
+          label="Search favourite directors"
+          role="director"
+          placeholder="Search directors (e.g. Christopher Nolan, Shekhar Kapur)..."
+          selectedItems={directors}
+          quickSuggestions={SUGGESTED_DIRECTORS}
+          onAdd={(item) =>
+            setDirectors((prev) =>
+              prev.some(
+                (p) => p.key === item.key || p.label.toLowerCase() === item.label.toLowerCase()
+              )
+                ? prev
+                : [...prev, item]
+            )
+          }
+          onRemove={(item) =>
+            setDirectors((prev) =>
+              prev.filter(
+                (p) => p.key !== item.key && p.label.toLowerCase() !== item.label.toLowerCase()
+              )
+            )
+          }
+        />
       </div>
 
       <div className="stack-xs">
         <strong>Favourite Actors</strong>
-        <div className="genre-chips" role="group" aria-label="Favourite actors">
-          {Array.from(new Set([...SUGGESTED_ACTORS, ...actors])).map((actor) => {
-            const active = actors.some((a) => a.toLowerCase() === actor.toLowerCase());
-            return (
-              <button
-                key={actor}
-                type="button"
-                className={`chip ${active ? "chip-active" : ""}`}
-                onClick={() => setActors((prev) => toggleInList(prev, actor))}
-              >
-                {actor}
-              </button>
-            );
-          })}
-        </div>
-        <div className="inline-add-row">
-          <input
-            type="text"
-            value={actorInput}
-            onChange={(e) => setActorInput(e.target.value)}
-            placeholder="Add another actor..."
-            aria-label="Add favourite actor"
-          />
-          <button
-            type="button"
-            className="button button-secondary"
-            onClick={() => addCustomItem(actorInput, setActors, setActorInput)}
-          >
-            Add
-          </button>
-        </div>
+        <PersonAutocompleteField
+          label="Search favourite actors"
+          role="actor"
+          placeholder="Search actors (e.g. Robert Downey Jr., Irrfan Khan)..."
+          selectedItems={actors}
+          quickSuggestions={SUGGESTED_ACTORS}
+          onAdd={(item) =>
+            setActors((prev) =>
+              prev.some(
+                (p) => p.key === item.key || p.label.toLowerCase() === item.label.toLowerCase()
+              )
+                ? prev
+                : [...prev, item]
+            )
+          }
+          onRemove={(item) =>
+            setActors((prev) =>
+              prev.filter(
+                (p) => p.key !== item.key && p.label.toLowerCase() !== item.label.toLowerCase()
+              )
+            )
+          }
+        />
       </div>
 
       <div className="stack-xs">

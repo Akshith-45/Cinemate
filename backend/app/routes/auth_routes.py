@@ -8,8 +8,12 @@ from app.middleware import require_auth
 from app.models import serialize_user
 from app.services.auth_service import (
     authenticate_with_google,
+    confirm_password_reset,
+    login_with_password,
     logout_session,
     refresh_user_session,
+    register_with_password,
+    request_password_reset,
     start_google_oauth,
 )
 from app.services.session_service import (
@@ -158,3 +162,119 @@ def refresh():
     response = make_response(resp, status)
     set_auth_cookies(response, new_session_token, csrf_token)
     return response
+
+
+@auth_bp.post("/register")
+@rate_limit("auth_register", default_max=10, default_window=60)
+def register():
+    """POST /api/auth/register - Register a new user with username, email, and password."""
+    payload = validate_json_body(
+        request,
+        required_fields={"username", "email", "password"},
+        allowed_fields={"username", "email", "password", "display_name"},
+    )
+    result = register_with_password(
+        payload,
+        ip_address=request.remote_addr or "",
+        user_agent=request.headers.get("User-Agent", ""),
+    )
+    resp, status = success_response(
+        data={
+            "user": result["user"],
+            "is_new_user": True,
+            "csrf_token": result["csrf_token"],
+        },
+        message="Account registered and signed in.",
+        status_code=201,
+    )
+    response = make_response(resp, status)
+    set_auth_cookies(response, result["session_token"], result["csrf_token"])
+    return response
+
+
+@auth_bp.post("/login")
+@rate_limit("auth_password_login", default_max=15, default_window=60)
+def password_login():
+    """POST /api/auth/login - Sign in with username or email and password."""
+    payload = validate_json_body(
+        request,
+        allowed_fields={"identifier", "username", "email", "password"},
+    )
+    result = login_with_password(
+        payload,
+        ip_address=request.remote_addr or "",
+        user_agent=request.headers.get("User-Agent", ""),
+        require_admin=False,
+    )
+    resp, status = success_response(
+        data={
+            "user": result["user"],
+            "csrf_token": result["csrf_token"],
+        },
+        message="Signed in successfully.",
+        status_code=200,
+    )
+    response = make_response(resp, status)
+    set_auth_cookies(response, result["session_token"], result["csrf_token"])
+    return response
+
+
+@auth_bp.post("/admin/login")
+@rate_limit("auth_admin_login", default_max=10, default_window=60)
+def admin_login():
+    """POST /api/auth/admin/login - Dedicated administrator authentication endpoint."""
+    payload = validate_json_body(
+        request,
+        allowed_fields={"identifier", "username", "email", "password"},
+    )
+    result = login_with_password(
+        payload,
+        ip_address=request.remote_addr or "",
+        user_agent=request.headers.get("User-Agent", ""),
+        require_admin=True,
+    )
+    resp, status = success_response(
+        data={
+            "user": result["user"],
+            "csrf_token": result["csrf_token"],
+        },
+        message="Administrator signed in.",
+        status_code=200,
+    )
+    response = make_response(resp, status)
+    set_auth_cookies(response, result["session_token"], result["csrf_token"])
+    return response
+
+
+@auth_bp.post("/password-reset/request")
+@rate_limit("auth_pwd_reset_req", default_max=5, default_window=60)
+def password_reset_request():
+    """POST /api/auth/password-reset/request - Issue a short-lived password reset token."""
+    payload = validate_json_body(
+        request,
+        required_fields={"identifier"},
+        allowed_fields={"identifier"},
+    )
+    data = request_password_reset(payload.get("identifier"))
+    return success_response(
+        data=data,
+        message="If an active account matches, password reset instructions have been generated.",
+        status_code=200,
+    )
+
+
+@auth_bp.post("/password-reset/confirm")
+@rate_limit("auth_pwd_reset_confirm", default_max=10, default_window=60)
+def password_reset_confirm():
+    """POST /api/auth/password-reset/confirm - Verify reset token and set a new password."""
+    payload = validate_json_body(
+        request,
+        required_fields={"token", "new_password"},
+        allowed_fields={"token", "new_password"},
+    )
+    data = confirm_password_reset(payload.get("token"), payload.get("new_password"))
+    return success_response(
+        data=data,
+        message="Password updated. Please sign in with your new password.",
+        status_code=200,
+    )

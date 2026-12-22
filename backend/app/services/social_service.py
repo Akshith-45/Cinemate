@@ -354,6 +354,7 @@ def search_users(
         mongo_query: dict[str, Any] = {
             "_id": {"$ne": v_oid},
             "account_status": "active",
+            "role": {"$nin": ["admin", "system"]},
             "privacy_settings.profile_visibility": {"$ne": "private"},
         }
         if clean_q:
@@ -411,6 +412,7 @@ def get_suggested_friends(viewer_id: Any, *, limit: Any = 12) -> dict[str, Any]:
                 {
                     "_id": {"$nin": excluded},
                     "account_status": "active",
+                    "role": {"$nin": ["admin", "system"]},
                     "privacy_settings.profile_visibility": {"$ne": "private"},
                 }
             )

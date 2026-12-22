@@ -103,7 +103,9 @@ def _get_watchmode_settings() -> dict[str, Any]:
             "quota_reset_seconds": 0,
         }
 
-    api_key = str(current_app.config.get("WATCHMODE_API_KEY", "")).strip()
+    from app.services.integration_config_service import get_active_credential
+
+    api_key = get_active_credential("watchmode")
     base_url = (
         str(current_app.config.get("WATCHMODE_BASE_URL", "https://api.watchmode.com/v1"))
         .strip()
@@ -622,7 +624,7 @@ def _fetch_watchmode_title_sources(
             url,
             headers=headers,
             params=params,
-            timeout=settings["timeout"],
+            timeout=(min(3.5, settings["timeout"]), settings["timeout"]),
             verify=True,
         )
 
@@ -944,7 +946,7 @@ def _fetch_watchmode_source_logos(settings: dict[str, Any]) -> dict[str, dict[st
         response = requests.get(
             url,
             headers=headers,
-            timeout=settings["timeout"],
+            timeout=(min(3.5, settings["timeout"]), settings["timeout"]),
             verify=True,
         )
         with _state_lock:

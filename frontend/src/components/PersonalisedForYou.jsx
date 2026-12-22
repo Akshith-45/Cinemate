@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import {
   fetchHiddenGems,
   fetchHomepageRecommendations,
-  submitRecommendationFeedback,
 } from "../api/recommendationApi";
 import MovieGridSkeleton from "./MovieGridSkeleton";
 import RecommendedMovieCard from "./RecommendedMovieCard";
@@ -24,8 +23,6 @@ export default function PersonalisedForYou() {
   const [hiddenGemsError, setHiddenGemsError] = useState("");
   const [hiddenGemsItems, setHiddenGemsItems] = useState([]);
 
-  const [busyKey, setBusyKey] = useState("");
-  const [feedbackError, setFeedbackError] = useState("");
 
   const loadHomepage = useCallback(
     async ({ forceRefresh = false } = {}, signal) => {
@@ -121,43 +118,6 @@ export default function PersonalisedForYou() {
       };
     }, [homepageData, hiddenGemsItems]);
 
-  const handleFeedback = useCallback(async (item, feedbackType) => {
-    const mtype = item.media_type === "tv" ? "tv" : "movie";
-    const key = `${mtype}:${item.tmdb_id}`;
-    setBusyKey(key);
-    setFeedbackError("");
-    try {
-      await submitRecommendationFeedback({
-        tmdbId: item.tmdb_id,
-        mediaType: mtype,
-        feedbackType,
-      });
-
-      const removeFromLists = feedbackType === "not_interested" || feedbackType === "already_watched";
-      const updateItems = (list) =>
-        removeFromLists
-          ? list.filter((it) => `${it.media_type === "tv" ? "tv" : "movie"}:${it.tmdb_id}` !== key)
-          : list.map((it) =>
-              `${it.media_type === "tv" ? "tv" : "movie"}:${it.tmdb_id}` === key
-                ? { ...it, user_feedback: feedbackType }
-                : it
-            );
-
-      setHomepageData((prev) => ({
-        ...prev,
-        sections: (prev.sections || []).map((sec) => ({
-          ...sec,
-          items: updateItems(sec.items || []),
-        })),
-      }));
-      setHiddenGemsItems((prev) => updateItems(prev));
-    } catch (err) {
-      setFeedbackError(err?.message || "Unable to save recommendation feedback.");
-    } finally {
-      setBusyKey("");
-    }
-  }, []);
-
   return (
     <div className="stack-lg personalised-for-you" data-testid="personalised-for-you">
       <header className="for-you-header" data-testid="for-you-header">
@@ -192,12 +152,6 @@ export default function PersonalisedForYou() {
           </div>
         </div>
       </header>
-
-      {feedbackError && (
-        <div className="alert alert-error" role="alert">
-          {feedbackError}
-        </div>
-      )}
 
       {homepageLoading && (
         <section
@@ -269,8 +223,6 @@ export default function PersonalisedForYou() {
                 <RecommendedMovieCard
                   key={`${item.media_type}:${item.tmdb_id}`}
                   item={item}
-                  onFeedback={handleFeedback}
-                  busyKey={busyKey}
                 />
               ))}
             </div>
@@ -318,8 +270,6 @@ export default function PersonalisedForYou() {
                 <RecommendedMovieCard
                   key={`${item.media_type}:${item.tmdb_id}`}
                   item={item}
-                  onFeedback={handleFeedback}
-                  busyKey={busyKey}
                 />
               ))}
             </div>

@@ -87,11 +87,18 @@ def create_app(
     _validate_configuration(app)
 
     frontend_origin = str(app.config.get("FRONTEND_URL", "http://localhost:5173")).rstrip("/")
+    allowed_origins = [frontend_origin]
+    if str(app.config.get("ENV_NAME", "development")).lower() == "development":
+        if "localhost" in frontend_origin:
+            allowed_origins.append(frontend_origin.replace("localhost", "127.0.0.1"))
+        elif "127.0.0.1" in frontend_origin:
+            allowed_origins.append(frontend_origin.replace("127.0.0.1", "localhost"))
+
     cors.init_app(
         app,
         resources={
             r"/api/*": {
-                "origins": [frontend_origin],
+                "origins": allowed_origins,
                 "methods": ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
                 "allow_headers": [
                     "Content-Type",
@@ -108,6 +115,26 @@ def create_app(
     register_middleware(app)
     register_error_handlers(app)
     register_blueprints(app)
+
+    @app.cli.command("bootstrap-admin")
+    def bootstrap_admin_cli() -> None:
+        """Create or promote an initial administrator account from environment variables or prompt."""
+        import getpass
+        import os
+
+        from app.services.auth_service import bootstrap_admin_user
+
+        username = os.getenv("CINEMATE_ADMIN_USERNAME") or input("Admin username: ").strip()
+        email = os.getenv("CINEMATE_ADMIN_EMAIL") or input("Admin email: ").strip()
+        password = os.getenv("CINEMATE_ADMIN_PASSWORD") or getpass.getpass("Admin password: ")
+        display_name = os.getenv("CINEMATE_ADMIN_DISPLAY_NAME") or "CineMate Admin"
+        admin_user = bootstrap_admin_user(
+            username=username,
+            email=email,
+            password=password,
+            display_name=display_name,
+        )
+        print(f"Administrator ready: @{admin_user.get('username')} ({admin_user.get('email')})")
 
     logger.info(
         "CineMate Flask application initialized",

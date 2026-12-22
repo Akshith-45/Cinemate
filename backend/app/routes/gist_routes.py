@@ -31,12 +31,36 @@ def get_my_gist():
     """Retrieve or generate the authenticated user's private cinematic Gist."""
     raw_args = dict(request.args)
     check_no_nosql_operators(raw_args, path="query")
-    if raw_args:
+    allowed = {"humour_level", "language"}
+    unexpected = sorted(set(raw_args.keys()) - allowed)
+    if unexpected:
         raise ValidationError(
             message="Validation failed",
-            errors={k: "Unsupported query parameter." for k in sorted(raw_args.keys())},
+            errors={k: "Unsupported query parameter." for k in unexpected},
         )
-    gist_doc = ai_gist_service.get_or_generate_gist(g.current_user_id, force_regenerate=False)
+    meme_context: dict[str, object] = {}
+    if "humour_level" in raw_args:
+        level = ai_gist_service._normalize_humour_level(raw_args.get("humour_level"))
+        if level is None:
+            raise ValidationError(
+                message="Validation failed",
+                errors={"humour_level": "humour_level must be between 1 and 5 or Playful/Sarcastic/Spicy/Savage/Unhinged."},
+            )
+        meme_context["humour_level"] = level
+    if "language" in raw_args:
+        raw_lang = str(raw_args.get("language") or "").strip().lower()
+        if raw_lang not in {"en", "hi", "hinglish", "english", "hindi"}:
+            raise ValidationError(
+                message="Validation failed",
+                errors={"language": "language must be en, hi, or hinglish."},
+            )
+        meme_context["language"] = ai_gist_service._normalize_gist_language(raw_lang)
+
+    gist_doc = ai_gist_service.get_or_generate_gist(
+        g.current_user_id,
+        force_regenerate=False,
+        meme_context=meme_context or None,
+    )
     return success_response(data={"gist": gist_doc})
 
 
@@ -52,7 +76,38 @@ def regenerate_my_gist():
             message="Validation failed",
             errors={k: "Unsupported query parameter." for k in sorted(raw_args.keys())},
         )
-    gist_doc = ai_gist_service.get_or_generate_gist(g.current_user_id, force_regenerate=True)
+    meme_context: dict[str, object] = {}
+    raw_body = request.get_json(silent=True)
+    if isinstance(raw_body, dict) and raw_body:
+        check_no_nosql_operators(raw_body, path="body")
+        unexpected_body = sorted(set(raw_body.keys()) - {"humour_level", "language"})
+        if unexpected_body:
+            raise ValidationError(
+                message="Validation failed",
+                errors={k: "Unsupported field." for k in unexpected_body},
+            )
+        if "humour_level" in raw_body and raw_body.get("humour_level") is not None:
+            level = ai_gist_service._normalize_humour_level(raw_body.get("humour_level"))
+            if level is None:
+                raise ValidationError(
+                    message="Validation failed",
+                    errors={"humour_level": "humour_level must be between 1 and 5 or Playful/Sarcastic/Spicy/Savage/Unhinged."},
+                )
+            meme_context["humour_level"] = level
+        if "language" in raw_body and raw_body.get("language") is not None:
+            raw_lang = str(raw_body.get("language") or "").strip().lower()
+            if raw_lang not in {"en", "hi", "hinglish", "english", "hindi"}:
+                raise ValidationError(
+                    message="Validation failed",
+                    errors={"language": "language must be en, hi, or hinglish."},
+                )
+            meme_context["language"] = ai_gist_service._normalize_gist_language(raw_lang)
+
+    gist_doc = ai_gist_service.get_or_generate_gist(
+        g.current_user_id,
+        force_regenerate=True,
+        meme_context=meme_context or None,
+    )
     return success_response(
         data={"gist": gist_doc},
         message="Cinematic Gist regenerated.",

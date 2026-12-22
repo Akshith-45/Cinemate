@@ -89,13 +89,16 @@ export default function PersonDetailPage() {
   const knownFor = person?.known_for || [];
   const actingCredits = person?.acting_credits || [];
   const directingCredits = person?.directing_credits || [];
+  const upcomingProjects = person?.upcoming_projects || [];
 
   const displayedCredits =
-    activeTab === "directing"
-      ? directingCredits
-      : activeTab === "acting"
-        ? actingCredits
-        : knownFor;
+    activeTab === "upcoming"
+      ? upcomingProjects
+      : activeTab === "directing"
+        ? directingCredits
+        : activeTab === "acting"
+          ? actingCredits
+          : knownFor;
 
   return (
     <div className="stack-lg">
@@ -239,6 +242,15 @@ export default function PersonDetailPage() {
                 onClick={() => setActiveTab("directing")}
               >
                 Directed ({directingCredits.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "upcoming"}
+                className={`pill ${activeTab === "upcoming" ? "pill-active" : ""}`}
+                onClick={() => setActiveTab("upcoming")}
+              >
+                Upcoming ({upcomingProjects.length})
               </button>
             </div>
 

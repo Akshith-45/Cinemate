@@ -17,7 +17,7 @@ from app.models import SYSTEM_SETTINGS_COLLECTION, utc_now
 logger = logging.getLogger(__name__)
 
 VALID_AI_PROVIDERS: frozenset[str] = frozenset({"gemini", "groq"})
-DEFAULT_GEMINI_MODEL = "gemini-flash-latest"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 _COOLDOWN_SECONDS = 120
 
@@ -40,6 +40,7 @@ def _default_provider_state() -> dict[str, Any]:
             "rate_limit": 0,
             "quota": 0,
             "auth_or_config": 0,
+            "server_error": 0,
             "network": 0,
             "invalid_response": 0,
             "other": 0,
@@ -87,6 +88,10 @@ def categorize_ai_error(exc: Exception) -> str:
             return "auth_or_config"
         if status in {400, 404}:
             return "auth_or_config"
+        if status in {408, 504}:
+            return "timeout"
+        if status >= 500:
+            return "server_error"
     if isinstance(exc, requests.RequestException):
         return "network"
     msg = str(exc).lower()
@@ -154,6 +159,15 @@ def update_provider_priority(primary: str, fallback: str, *, admin_id: str) -> d
     return {"primary_provider": p, "fallback_provider": f}
 
 
+def clear_provider_cooldown(provider: str) -> None:
+    """Clear any active failure cooldown for ``provider`` (e.g. after runtime key rotation)."""
+    with _metrics_lock:
+        state = _PROVIDER_METRICS.get(provider)
+        if state:
+            state["cooldown_until"] = None
+            state["consecutive_failures"] = 0
+
+
 def is_provider_in_cooldown(provider: str) -> bool:
     """Return True if provider is currently in temporary failure cooldown (auto-recovers on expiry)."""
     with _metrics_lock:
@@ -205,7 +219,7 @@ def record_provider_failure(
         state["last_error_at"] = now.isoformat()
         state["error_counts"][category] = state["error_counts"].get(category, 0) + 1
         if category in {"rate_limit", "quota"} or (
-            category in {"timeout", "network"} and state["consecutive_failures"] >= 3
+            category in {"timeout", "network", "server_error"} and state["consecutive_failures"] >= 3
         ):
             state["cooldown_until"] = now + timedelta(seconds=_COOLDOWN_SECONDS)
 
@@ -232,8 +246,9 @@ def record_quiz_validation_rejections(count: int) -> None:
 def _is_provider_configured(provider: str) -> bool:
     if not has_app_context():
         return False
-    key_name = "GEMINI_API_KEY" if provider == "gemini" else "GROQ_API_KEY"
-    return bool(str(current_app.config.get(key_name, "") or "").strip())
+    from app.services.integration_config_service import has_active_credential
+
+    return has_active_credential(provider)
 
 
 def run_provider_health_check(provider: str) -> dict[str, Any]:
@@ -243,17 +258,19 @@ def run_provider_health_check(provider: str) -> dict[str, Any]:
     if not _is_provider_configured(provider):
         return {"provider": provider, "status": "unconfigured", "latency_ms": None}
 
+    from app.services.integration_config_service import get_active_credential
+
     t0 = time.perf_counter()
     try:
         if provider == "gemini":
-            api_key = str(current_app.config.get("GEMINI_API_KEY", "") or "").strip()
+            api_key = get_active_credential("gemini")
             res = requests.get(
                 "https://generativelanguage.googleapis.com/v1beta/models",
                 headers={"x-goog-api-key": api_key},
                 timeout=6,
             )
         else:
-            api_key = str(current_app.config.get("GROQ_API_KEY", "") or "").strip()
+            api_key = get_active_credential("groq")
             res = requests.get(
                 "https://api.groq.com/openai/v1/models",
                 headers={"Authorization": f"Bearer {api_key}"},

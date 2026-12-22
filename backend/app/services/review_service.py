@@ -341,11 +341,13 @@ def update_review(
         existing_verdict_id=existing.get("verdict_id"),
     )
 
-    update_kwargs: dict[str, Any] = {
-        "title": updates.get("title"),
-        "body": updates.get("body"),
-        "contains_spoilers": updates.get("contains_spoilers"),
-    }
+    update_kwargs: dict[str, Any] = {}
+    if "title" in updates:
+        update_kwargs["title"] = updates["title"]
+    if "body" in updates:
+        update_kwargs["body"] = updates["body"]
+    if "contains_spoilers" in updates:
+        update_kwargs["contains_spoilers"] = updates["contains_spoilers"]
     if "verdict_id" in updates:
         update_kwargs["verdict_id"] = updates["verdict_id"]
 

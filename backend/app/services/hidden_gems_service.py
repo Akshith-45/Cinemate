@@ -22,6 +22,7 @@ from app.services.recommendation_ranking import (
     resolve_ranking_config,
 )
 from app.utils.errors import ValidationError
+from app.utils.release_eligibility import is_title_released
 from app.utils.validators import (
     validate_media_type,
     validate_number_range,
@@ -145,6 +146,8 @@ def get_hidden_gems(
     features_by_key: dict[tuple[str, int], dict[str, Any]] = {}
 
     for feature in candidates:
+        if not is_title_released(feature):
+            continue
         key = (feature["media_type"], int(feature["tmdb_id"]))
         if key in excluded or key in watched_keys:
             continue

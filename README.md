@@ -1,10 +1,16 @@
 # CineMate
 
-CineMate is a modular full-stack movie platform built with an independent **React (Vite)** frontend and **Python Flask** REST API backend backed by **MongoDB Atlas**.
+CineMate is a full-stack movie & TV discovery, recommendation, social networking, quiz battle, and AI-powered platform built with a **React (Vite)** frontend and **Python Flask** REST API backend backed by **MongoDB Atlas**.
 
-> **Implemented Stages**
-> - **Stage 1 — Project Foundation**: Monorepo layout, Flask app factory, PyMongo lifecycle (`cinemate_db`), structured logging, centralised error handling, health endpoints, React + Vite setup.
-> - **Stage 2 — Authentication, Validation & Security**: Google OAuth 2.0 ID token verification (`state` + `nonce`), HttpOnly cookie sessions with server-side invalidation & CSRF protection, MongoDB user/session schemas & unique indexes, central validation & sanitisation utilities, Cloudinary profile image uploads, RBAC & ownership checks, rate limiting, and React login/onboarding/profile flows.
+---
+
+## Core Capabilities
+
+- **Movie & TV Discovery**: Trending Spotlight (currently playing theatrical releases), Discover filters, Genre discovery, People/Cast/Director pages, Watchmode + TMDB hybrid **Where to Watch** streaming availability (default `IN`).
+- **Unified Intelligent Recommendations**: Relationship-aware feed (Prequels, Direct Sequels, Same Franchise/Universe, Related Characters, Same Language, Same Director, Combined Cast Similarity) with strict release-eligibility filtering (excluding unreleased titles from regular recommendations) and personalised homepage shelves (`For You`, `Your Next Obsession`, `Hidden Gems`, `Because You Love These Genres`).
+- **Social, Reviews & Collections**: Watched/Rewatch/Watchlist/Likes, 1–10 ratings, CineMate Verdicts, reviews & nested comments, custom shareable Collections, Friends & Activity Feed, real-time Notifications.
+- **CineMate AI, Gist & Wrapped**: Gemini-powered Cinematic Gist (5 humour levels, English/Hindi/Hinglish, Groq fallback, shareable PNG/text card), CineMate AI Assistant, CineMate Wrapped, Achievements & Monthly Challenges, and Multiplayer Movie Battles (Quiz Rooms).
+- **Security & Admin Console**: HttpOnly cookie sessions (`cm_session`), double-submit CSRF (`cm_csrf` + `X-CSRF-Token`), Google OAuth 2.0 (`state` + `nonce`), password auth + reset, NoSQL/XSS/file-upload validation, sliding-window rate limiting, and dedicated Admin Dashboard (`/admin/login` -> `/admin`).
 
 ---
 
@@ -14,83 +20,58 @@ CineMate is a modular full-stack movie platform built with an independent **Reac
 CineMate/
 ├── backend/
 │   ├── app/
-│   │   ├── __init__.py               # Flask application factory & CORS (credentials enabled)
-│   │   ├── config.py                 # Centralised configuration & security/rate-limit defaults
-│   │   ├── extensions.py             # PyMongo lifecycle & CORS extension instances
-│   │   ├── middleware/
-│   │   │   ├── auth.py               # Session auth, CSRF, RBAC, ownership checks
-│   │   │   └── request_context.py    # Request ID, security headers, structured access logs
-│   │   ├── models/
-│   │   │   ├── session_model.py      # Server-side sessions, OAuth transactions, TTL indexes
-│   │   │   └── user_model.py         # Users schema, unique indexes, safe serialisers
-│   │   ├── routes/
-│   │   │   ├── admin_routes.py       # Admin-only system settings endpoints
-│   │   │   ├── auth_routes.py        # Google OAuth, /me, refresh, logout
-│   │   │   ├── health_routes.py      # Health, database, and config endpoints
-│   │   │   └── user_routes.py        # Profile, username, privacy, picture, ownership routes
-│   │   ├── services/
-│   │   │   ├── auth_service.py       # OAuth + session orchestration
-│   │   │   ├── cloudinary_service.py # Profile image upload & deletion
-│   │   │   ├── google_oauth_service.py # OAuth state/nonce & Google ID token verification
-│   │   │   ├── health_service.py     # Health & diagnostics logic
-│   │   │   ├── session_service.py    # Server-side session & cookie management
-│   │   │   └── user_service.py       # User CRUD, safe linking, profile & image updates
-│   │   └── utils/
-│   │       ├── errors.py             # Typed HTTP/domain errors & global handlers
-│   │       ├── logging.py            # Structured JSON logger
-│   │       ├── rate_limit.py         # Sliding-window rate limiter decorator
-│   │       ├── responses.py          # Standard JSON success & error envelopes
-│   │       └── validators.py         # Central input, ID, NoSQL, XSS, and image validators
-│   ├── tests/
-│   │   ├── conftest.py
-│   │   ├── test_app.py
-│   │   ├── test_auth.py
-│   │   ├── test_database.py
-│   │   ├── test_health.py
-│   │   ├── test_users_and_authz.py
-│   │   └── test_validators.py
+│   │   ├── middleware/       # Session auth, CSRF, RBAC, ownership, security headers
+│   │   ├── models/           # MongoDB collections, schemas, TTL/unique indexes
+│   │   ├── routes/           # REST API blueprints (/api/*)
+│   │   ├── services/         # TMDB, Watchmode, Gemini/Groq, recommendations, social, quiz
+│   │   └── utils/            # Validators, DB index guard, errors, logging, rate limiting
+│   ├── tests/                # Pytest suite (unit, API, security, failure handling)
 │   ├── .env.example
 │   ├── requirements.txt
 │   └── run.py
-├── docs/
-│   ├── api-reference.md
-│   ├── environment-variables.md
-│   ├── google-oauth-setup.md
-│   └── mongodb-atlas-setup.md
 ├── frontend/
 │   ├── src/
-│   │   ├── api/                      # Centralised credentialed fetch client, authApi, userApi, healthApi
-│   │   ├── components/               # ErrorBoundary, GoogleLoginButton, Layout, ProtectedRoute, StatusCard
-│   │   ├── context/                  # AuthContext (session persistence & signOut)
-│   │   ├── pages/                    # FoundationStatusPage, LoginPage, OnboardingPage, ProfilePage, NotFoundPage
-│   │   ├── routes/                   # AppRouter with protected & onboarding routes
-│   │   ├── styles/
-│   │   ├── App.jsx
-│   │   └── main.jsx
+│   │   ├── api/              # Credentialed fetch client, request cache, domain APIs
+│   │   ├── components/       # Layout, AdminLayout, MovieCard, DatePill, Gist/Wrapped/Quiz UI
+│   │   ├── context/          # AuthContext
+│   │   ├── pages/            # Route pages
+│   │   ├── routes/           # AppRouter
+│   │   └── styles/           # Centralised dark-teal design tokens & global.css
 │   ├── .env.example
-│   ├── index.html
 │   ├── package.json
 │   └── vite.config.js
+├── docs/
 ├── .gitignore
+├── Procfile
 └── README.md
 ```
 
 ---
 
-## Quick Start
+## Local Setup & Running
 
-### 1. Backend
+### 1. Backend (Flask + MongoDB)
 
 ```powershell
 cd CineMate\backend
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
-# Populate SECRET_KEY, MONGO_URI, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, CLOUDINARY_* in .env
+# Populate SECRET_KEY, MONGO_URI, TMDB_ACCESS_TOKEN, GEMINI_API_KEY, etc. in .env
 python run.py
 ```
 
-### 2. Frontend
+Backend runs at `http://127.0.0.1:5000`.
+
+To create or promote an admin account locally:
+
+```powershell
+cd CineMate\backend
+.\.venv\Scripts\flask.exe --app run:app bootstrap-admin
+```
+
+### 2. Frontend (React + Vite)
 
 ```powershell
 cd CineMate\frontend
@@ -99,18 +80,30 @@ Copy-Item .env.example .env
 npm run dev
 ```
 
-### 3. Automated Tests
+Frontend runs at `http://localhost:5173`.
+
+---
+
+## Automated Testing & Build
+
+### Backend Tests (`pytest`)
 
 ```powershell
 cd CineMate\backend
-.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+### Frontend Tests (`vitest`) & Production Build (`vite build`)
+
+```powershell
+cd CineMate\frontend
+npm test -- --run --maxWorkers=2
+npm run build
 ```
 
 ---
 
-## Guides
+## Environment & Security Notes
 
-- [MongoDB Atlas Setup](docs/mongodb-atlas-setup.md)
-- [Google OAuth & Cloudinary Setup](docs/google-oauth-setup.md)
-- [Environment Variables Reference](docs/environment-variables.md)
-- [REST API Reference](docs/api-reference.md)
+- Never commit `.env` files or real API keys (`TMDB_ACCESS_TOKEN`, `WATCHMODE_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `MONGO_URI`, `SECRET_KEY`, `GOOGLE_CLIENT_SECRET`, `CLOUDINARY_API_SECRET`).
+- Frontend `VITE_*` variables only hold public client configuration (`VITE_API_BASE_URL`). All external API keys remain strictly server-side in Flask.

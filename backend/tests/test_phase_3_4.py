@@ -61,6 +61,7 @@ def _seed_movies() -> None:
         feature_data={
             "title": "Inception",
             "release_year": 2010,
+            "release_date": "2010-01-01",
             "original_language": "en",
             "popularity": 120.0,
             "vote_average": 8.4,
@@ -89,6 +90,7 @@ def _seed_movies() -> None:
         feature_data={
             "title": "Interstellar",
             "release_year": 2014,
+            "release_date": "2014-01-01",
             "original_language": "en",
             "popularity": 130.0,
             "vote_average": 8.4,
@@ -116,6 +118,7 @@ def _seed_movies() -> None:
         feature_data={
             "title": "Coherence",
             "release_year": 2013,
+            "release_date": "2013-01-01",
             "original_language": "en",
             "popularity": 18.0,
             "vote_average": 7.6,
@@ -144,6 +147,7 @@ def _seed_movies() -> None:
         feature_data={
             "title": "The Prestige",
             "release_year": 2006,
+            "release_date": "2006-01-01",
             "original_language": "en",
             "popularity": 45.0,
             "vote_average": 8.2,
@@ -316,14 +320,20 @@ def test_personality_evidence_low_activity_and_gist_regeneration(db_app):
         assert first["insufficient_activity"] is False
         assert first["evidence_snapshot"]["most_rewatched"]["title"] == "Inception"
         assert first["evidence_snapshot"]["top_directors"][0]["name"] == "Christopher Nolan"
-        assert 3 <= len(first["gist"]["allegations"]) <= 5
-        assert first["gist"].get("allegation")
-        assert first["gist"].get("roast")
-        assert len(first["gist"].get("red_flags") or []) >= 1
-        assert len(first["gist"].get("green_flags") or []) >= 1
-        assert len(first["gist"].get("obsessions") or []) >= 1
-        assert len(first["gist"].get("evidence_highlights") or []) >= 1
-        assert "Christopher Nolan" in first["gist"]["title"] or "Inception" in " ".join(first["gist"]["allegations"])
+        assert first["gist"].get("headline") or first["gist"].get("title")
+        assert first["gist"].get("vibe_summary") or first["gist"].get("allegation")
+        assert first["gist"].get("narrative") or first["gist"].get("roast")
+        assert first["gist"].get("generation_version") == "6.0"
+        assert first["gist"].get("provider_status") in {"success", "fallback"}
+        combined_text = " ".join(
+            [
+                str(first["gist"].get("headline") or ""),
+                str(first["gist"].get("vibe_summary") or ""),
+                str(first["gist"].get("narrative") or ""),
+                " ".join(first["gist"].get("observations") or []),
+            ]
+        )
+        assert "Christopher Nolan" in combined_text or "Inception" in combined_text or "Science Fiction" in combined_text
 
         # Calling again without taste changes does NOT regenerate
         cached = ai_gist_service.get_or_generate_gist(user_id)
@@ -344,6 +354,8 @@ def test_personality_evidence_low_activity_and_gist_regeneration(db_app):
 
 
 def test_ai_provider_fallback_chain_and_prompt_builder(db_app):
+    from app.services.gist_prompt_service import build_gist_system_prompt, build_gist_user_prompt
+
     with db_app.app_context():
         evidence = {
             "insufficient_activity": False,
@@ -353,11 +365,11 @@ def test_ai_provider_fallback_chain_and_prompt_builder(db_app):
             "mainstream_ratio": 0.5,
             "niche_ratio": 0.5,
         }
-        prompt = ai_gist_service.build_gist_prompt(evidence)
-        assert "never invent" in prompt.lower()
-        assert "without claiming any meme is currently trending" in prompt.lower()
-        assert "red_flags" in prompt
-        assert "green_flags" in prompt
+        sys_prompt = build_gist_system_prompt(humour_level=3, language="en")
+        user_prompt = build_gist_user_prompt(evidence)
+        assert "never invent" in sys_prompt.lower()
+        assert "no mandatory structure" in sys_prompt.lower()
+        assert "Thriller" in user_prompt
 
         def failing_gemini(ev, meme):
             raise RuntimeError("Gemini quota exhausted")
@@ -379,14 +391,19 @@ def test_ai_provider_fallback_chain_and_prompt_builder(db_app):
         )
         assert res["provider_used"] == "groq"
         assert res["title"] == "Groq Test Title"
+        assert res["generation_version"] == "6.0"
+        assert res["provider_status"] == "success"
 
         # Both failing falls back safely to local evidence composer
         res_safe = ai_gist_service.generate_gist_from_evidence(
             evidence,
             providers={"gemini": failing_gemini, "groq": failing_gemini},
         )
-        assert res_safe["provider_used"] == "evidence_composer"
-        assert len(res_safe["allegations"]) == 3
+        assert res_safe["provider_used"] == "evidence_fallback"
+        assert res_safe["provider_status"] == "fallback"
+        assert len(res_safe["allegations"]) >= 2
+        assert res_safe["generation_version"] == "6.0"
+        assert res_safe["provider_status"] == "fallback"
 
 
 def test_feedback_and_gist_routes_auth_csrf_ownership_and_validation(db_app, monkeypatch):

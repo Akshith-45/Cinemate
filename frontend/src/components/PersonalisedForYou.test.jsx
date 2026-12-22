@@ -6,13 +6,11 @@ import PersonalisedForYou from "./PersonalisedForYou";
 const mocks = vi.hoisted(() => ({
   fetchHomepageRecommendations: vi.fn(),
   fetchHiddenGems: vi.fn(),
-  submitRecommendationFeedback: vi.fn(),
 }));
 
 vi.mock("../api/recommendationApi", () => ({
   fetchHomepageRecommendations: mocks.fetchHomepageRecommendations,
   fetchHiddenGems: mocks.fetchHiddenGems,
-  submitRecommendationFeedback: mocks.submitRecommendationFeedback,
 }));
 
 function renderComponent() {
@@ -32,7 +30,7 @@ describe("PersonalisedForYou", () => {
     cleanup();
   });
 
-  it("renders personalised sections, deduplicates across sections, and submits feedback", async () => {
+  it("renders personalised sections consistently and never displays recommendation Like or Hide controls", async () => {
     mocks.fetchHomepageRecommendations.mockResolvedValue({
       cold_start: false,
       sections: [
@@ -77,31 +75,71 @@ describe("PersonalisedForYou", () => {
         },
       ],
     });
-    mocks.submitRecommendationFeedback.mockResolvedValue({ feedback_type: "not_interested" });
-
     renderComponent();
 
     expect(await screen.findAllByText("Inception")).toHaveLength(1);
     expect(screen.getByText("Your Next Obsession")).toBeTruthy();
     expect(screen.getByText("Hidden Gems for Your Taste")).toBeTruthy();
     expect(screen.getByText("Hidden gem (8.4/10) matching Science Fiction.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Like Inception" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Not interested in Inception" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Like Inception" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not interested in Inception" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Like Dark" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not interested in Dark" })).toBeNull();
+    expect(screen.queryByText("Like")).toBeNull();
+    expect(screen.queryByText("Hide")).toBeNull();
     expect(screen.queryByRole("button", { name: /Mark .* as watched/i })).toBeNull();
 
     const darkLink = screen.getByRole("link", { name: /Dark/i });
     expect(darkLink.getAttribute("href")).toBe("/tv/70523");
 
-    fireEvent.click(screen.getByRole("button", { name: "Not interested in Inception" }));
+    expect(screen.queryByText("rec-feedback-row")).toBeNull();
+  });
 
-    await waitFor(() => {
-      expect(mocks.submitRecommendationFeedback).toHaveBeenCalledWith({
-        tmdbId: 27205,
-        mediaType: "movie",
-        feedbackType: "not_interested",
-      });
+  it("removes recommendation feedback controls across every personalised section", async () => {
+    const sections = [
+      ["your_next_obsession", "Your Next Obsession"],
+      ["because_you_love_genres", "Because You Love These Genres"],
+      ["people_with_your_taste", "People With Your Taste Also Enjoyed"],
+      ["hidden_gems", "Hidden Gems for Your Taste"],
+      ["more_like_favourites", "More Like Your Favourite Movies"],
+      ["beyond_your_usual_genres", "Beyond Your Usual Genres"],
+      ["directors_to_explore", "Directors You Should Explore"],
+      ["your_kind_of_cinema", "Your Kind of Cinema"],
+    ];
+
+    mocks.fetchHomepageRecommendations.mockResolvedValue({
+      cold_start: false,
+      sections: sections.map(([key, title], index) => ({
+        key,
+        title,
+        subtitle: "Personalised recommendation section",
+        items: [
+          {
+            tmdb_id: 100 + index,
+            media_type: "movie",
+            title: `Recommendation ${index + 1}`,
+            release_year: 2020 + index,
+            poster_path: `/poster-${index + 1}.jpg`,
+            explanation: `Why recommendation ${index + 1} matches this taste.`,
+          },
+        ],
+      })),
     });
-    expect(screen.queryByText("Inception")).toBeNull();
+    mocks.fetchHiddenGems.mockResolvedValue({ items: [] });
+
+    renderComponent();
+
+    for (const [, title] of sections) {
+      expect(await screen.findByText(title)).toBeTruthy();
+    }
+
+    expect(document.querySelectorAll(".rec-feedback-row")).toHaveLength(0);
+    expect(document.querySelectorAll(".rec-fb-btn")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Like / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Hide$|^Not interested in / })).toBeNull();
+
+    const firstLink = screen.getByRole("link", { name: /Recommendation 1/i });
+    expect(firstLink.getAttribute("href")).toBe("/movies/100");
   });
 
   it("renders empty state when no sections are available", async () => {

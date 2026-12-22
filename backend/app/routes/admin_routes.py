@@ -187,6 +187,81 @@ def restore_user_route(user_id: str):
     return success_response(data={"user": user}, message="User account restored.")
 
 
+@admin_bp.post("/users/<user_id>/role")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_write", default_max=20, default_window=60)
+def update_user_role_route(user_id: str):
+    """POST /api/admin/users/<user_id>/role - Update user role (admin only)."""
+    payload = validate_json_body(
+        request,
+        required_fields={"role", "confirm"},
+        allowed_fields={"role", "confirm", "reason"},
+    )
+    user = admin_service.update_user_role(
+        admin_user=g.current_user,
+        target_user_id=user_id,
+        role=payload.get("role", ""),
+        confirm=payload.get("confirm") is True,
+        reason=payload.get("reason", ""),
+    )
+    return success_response(data={"user": user}, message="User role updated.")
+
+
+@admin_bp.get("/catalog/inspect")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_read", default_max=60, default_window=60)
+def inspect_catalog_route():
+    """GET /api/admin/catalog/inspect - Inspect TMDB metadata and local CineMate stats."""
+    data = admin_service.inspect_catalog_item(
+        tmdb_id=request.args.get("tmdb_id"),
+        media_type=request.args.get("media_type", "movie"),
+    )
+    return success_response(data=data, message="Catalog item inspected.")
+
+
+@admin_bp.get("/catalog/featured")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_read", default_max=60, default_window=60)
+def get_featured_catalog_route():
+    """GET /api/admin/catalog/featured - Get curated Editor's Picks & Talk of the Town."""
+    data = admin_service.get_featured_catalog()
+    return success_response(data=data, message="Featured catalog retrieved.")
+
+
+@admin_bp.put("/catalog/featured")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_write", default_max=30, default_window=60)
+def update_featured_catalog_route():
+    """PUT /api/admin/catalog/featured - Update curated Editor's Picks & Talk of the Town."""
+    payload = validate_json_body(
+        request,
+        allowed_fields={"editor_picks", "talk_of_the_town"},
+    )
+    data = admin_service.update_featured_catalog(
+        admin_user=g.current_user,
+        payload=payload,
+    )
+    return success_response(data=data, message="Featured catalog updated.")
+
+
+@admin_bp.get("/quizzes")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_read", default_max=60, default_window=60)
+def list_admin_quizzes_route():
+    """GET /api/admin/quizzes - Inspect quiz rooms and match activity."""
+    data = admin_service.list_admin_quizzes(
+        status=request.args.get("status", ""),
+        page=request.args.get("page", 1),
+        limit=request.args.get("limit", 20),
+    )
+    return success_response(data=data, message="Quiz rooms retrieved.")
+
+
 @admin_bp.get("/moderation/reports")
 @require_auth
 @require_roles("admin")
@@ -407,3 +482,80 @@ def submit_content_report_route():
         details=payload.get("details", ""),
     )
     return success_response(data={"report": report}, message="Report submitted.", status_code=201)
+
+
+@admin_bp.get("/integrations")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_read", default_max=60, default_window=60)
+def list_admin_integrations_route():
+    """GET /api/admin/integrations - List masked status for external API integrations."""
+    from app.services import integration_config_service
+
+    return success_response(
+        data={"integrations": integration_config_service.list_admin_integrations()},
+        message="Integration configurations retrieved.",
+    )
+
+
+@admin_bp.post("/integrations/<provider>/validate-update")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_write", default_max=15, default_window=60)
+def validate_and_update_integration_route(provider: str):
+    """POST /api/admin/integrations/<provider>/validate-update - Validate & activate a replacement key."""
+    from app.services import integration_config_service
+
+    payload = validate_json_body(
+        request,
+        required_fields={"api_key"},
+        allowed_fields={"api_key"},
+    )
+    updated = integration_config_service.validate_and_update_integration(
+        provider,
+        payload.get("api_key", ""),
+        admin_id=g.current_user_id,
+        admin_username=g.current_user.get("username"),
+    )
+    return success_response(
+        data={"integration": updated},
+        message=f"{updated['label']} credential validated and activated.",
+    )
+
+
+@admin_bp.post("/integrations/<provider>/test")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_ai_probe", default_max=20, default_window=60)
+def test_admin_integration_route(provider: str):
+    """POST /api/admin/integrations/<provider>/test - Test the currently active integration credential."""
+    from app.services import integration_config_service
+
+    result = integration_config_service.test_integration_connection(
+        provider,
+        admin_id=g.current_user_id,
+        admin_username=g.current_user.get("username"),
+    )
+    return success_response(
+        data={"test": result},
+        message=result["message"],
+    )
+
+
+@admin_bp.post("/integrations/<provider>/rollback")
+@require_auth
+@require_roles("admin")
+@rate_limit("admin_write", default_max=10, default_window=60)
+def rollback_admin_integration_route(provider: str):
+    """POST /api/admin/integrations/<provider>/rollback - Roll back to previous encrypted credential."""
+    from app.services import integration_config_service
+
+    updated = integration_config_service.rollback_integration_credential(
+        provider,
+        admin_id=g.current_user_id,
+        admin_username=g.current_user.get("username"),
+    )
+    return success_response(
+        data={"integration": updated},
+        message=f"{updated['label']} rolled back to previous credential.",
+    )

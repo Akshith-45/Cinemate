@@ -172,6 +172,7 @@ def sanitize_plain_text(
     return cleaned
 
 
+
 def check_no_nosql_operators(payload: Any, path: str = "body") -> None:
     """Reject MongoDB query operators ('$' prefixes or dotted keys) recursively."""
     if isinstance(payload, dict):
@@ -311,6 +312,7 @@ def validate_display_name(value: Any, field_name: str = "display_name") -> str:
     return cleaned
 
 
+
 def validate_bio(value: Any, field_name: str = "bio") -> str:
     """Validate and sanitise a user biography."""
     if value is None:
@@ -322,6 +324,7 @@ def validate_bio(value: Any, field_name: str = "bio") -> str:
     if len(cleaned) > 250:
         raise ValidationError(errors={field_name: "Bio must be at most 250 characters."})
     return cleaned
+
 
 
 def validate_language_code(value: Any, field_name: str = "preferred_language") -> str:
@@ -443,6 +446,7 @@ def validate_movie_search_query(
             errors={field_name: f"Search query must be at most {max_len} characters."}
         )
     return cleaned
+
 
 
 def validate_pagination_page(
@@ -637,6 +641,7 @@ def validate_privacy_settings(data: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
+
 def _has_approved_magic_bytes(raw: bytes, fmt: str) -> bool:
     if fmt == "JPEG":
         return raw.startswith(b"\xff\xd8\xff")
@@ -794,6 +799,7 @@ def validate_review_title(
     return cleaned
 
 
+
 def validate_review_body(value: Any, field_name: str = "body") -> str:
     """Validate and sanitise a review body."""
     if not isinstance(value, str):
@@ -809,6 +815,7 @@ def validate_review_body(value: Any, field_name: str = "body") -> str:
     return cleaned
 
 
+
 def validate_comment_body(value: Any, field_name: str = "body") -> str:
     """Validate and sanitise a review comment or reply body."""
     if not isinstance(value, str):
@@ -822,6 +829,7 @@ def validate_comment_body(value: Any, field_name: str = "body") -> str:
             errors={field_name: f"Comment body must be at most {MAX_COMMENT_BODY_LENGTH} characters."}
         )
     return cleaned
+
 
 
 def validate_activity_event_type(value: Any, field_name: str = "event_type") -> str:
@@ -886,3 +894,54 @@ def validate_movie_snapshot(
         )
 
     return cleaned
+
+
+def validate_email(value: Any, *, field_name: str = "email") -> str:
+    """Validate and normalize an email address."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValidationError(errors={field_name: "Email is required."})
+    cleaned = value.strip().lower()
+    if len(cleaned) > 254 or not EMAIL_REGEX.fullmatch(cleaned):
+        raise ValidationError(errors={field_name: "Enter a valid email address."})
+    return cleaned
+
+
+def validate_password(value: Any, *, field_name: str = "password") -> str:
+    """Validate password strength (8-128 chars, at least one letter and one number)."""
+    if not isinstance(value, str) or not value:
+        raise ValidationError(errors={field_name: "Password is required."})
+    if "\x00" in value:
+        raise ValidationError(errors={field_name: "Password contains invalid characters."})
+    if len(value) < 8 or len(value) > 128:
+        raise ValidationError(
+            errors={field_name: "Password must be between 8 and 128 characters."}
+        )
+    if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
+        raise ValidationError(
+            errors={field_name: "Password must include at least one letter and one number."}
+        )
+    return value
+
+
+def validate_query_params(raw_args: dict[str, Any], allowed_keys: set[str]) -> None:
+    """Reject NoSQL operators and unsupported query parameter names."""
+    check_no_nosql_operators(raw_args, path="query")
+    unexpected = sorted(set(raw_args.keys()) - allowed_keys)
+    if unexpected:
+        raise ValidationError(
+            message="Validation failed",
+            errors={key: "Unsupported query parameter." for key in unexpected},
+        )
+
+
+def parse_optional_int(raw: str | None, field_name: str) -> int | None:
+    """Parse an optional query integer string or raise ValidationError."""
+    if raw is None or not raw.strip():
+        return None
+    stripped = raw.strip()
+    if not stripped.lstrip("+-").isdigit():
+        raise ValidationError(
+            message="Validation failed",
+            errors={field_name: f"{field_name} must be an integer."},
+        )
+    return int(stripped)

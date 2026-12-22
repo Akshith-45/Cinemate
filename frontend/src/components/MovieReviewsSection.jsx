@@ -12,18 +12,10 @@ import { useAuth } from "../context/AuthContext";
 import ReviewCommentsModal from "./ReviewCommentsModal";
 import ReviewFormModal from "./ReviewFormModal";
 import VerdictBadge from "./VerdictBadge";
+import { formatNumericDate } from "../utils/dateFormat";
 
 function formatDate(iso) {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "";
-  }
+  return formatNumericDate(iso, "");
 }
 
 export default function MovieReviewsSection({
@@ -32,6 +24,7 @@ export default function MovieReviewsSection({
   movieTitle = "",
   isUpcoming = false,
   releaseDateLabel = "",
+  initialCommentsReviewId = "",
 }) {
   const { user, isAuthenticated } = useAuth();
   const [reviews, setReviews] = useState([]);
@@ -66,6 +59,12 @@ export default function MovieReviewsSection({
   useEffect(() => {
     loadReviews();
   }, [loadReviews]);
+
+  useEffect(() => {
+    if (!initialCommentsReviewId || loading) return;
+    const target = reviews.find((review) => review.id === initialCommentsReviewId);
+    if (target) setCommentsReview(target);
+  }, [initialCommentsReviewId, loading, reviews]);
 
   const myActiveReview = user?.id ? reviews.find((r) => r.user_id === user.id) : null;
 

@@ -6,6 +6,7 @@ import {
   normalizeMediaType,
   seedMediaSummaries,
 } from "../api/requestCache";
+import DatePill from "./DatePill";
 
 function hasDisplayMetadata(item) {
   return Boolean(item && (item.title || item.name));
@@ -62,7 +63,14 @@ function MovieCard({ movie, tmdbId, mediaType = "movie" }) {
   const posterUrl = getTmdbImageUrl(item.poster_path, "w342");
   const title = item.title || item.name || "Untitled";
   const rawDate = item.release_date || item.first_air_date || "";
-  const releaseYear = rawDate ? rawDate.slice(0, 4) : "TBA";
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const isUpcoming = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate > todayIso;
+  const cinemateCount = Number(item.cinemate_rating_count || 0);
+  const rawCinemateAvg = item.cinemate_rating_avg ?? item.cinemate_average_rating;
+  const voteAvg =
+    cinemateCount > 0 && typeof rawCinemateAvg === "number" && rawCinemateAvg > 0
+      ? rawCinemateAvg.toFixed(1)
+      : null;
   const detailPath =
     resolvedMediaType === "tv" ? `/tv/${resolvedId}` : `/movies/${resolvedId}`;
 
@@ -81,12 +89,26 @@ function MovieCard({ movie, tmdbId, mediaType = "movie" }) {
             <span>No Poster</span>
           </div>
         )}
+        {voteAvg && (
+          <span className="movie-rating-pill" aria-label={`Rated ${voteAvg}`}>
+            <span className="movie-rating-star" aria-hidden="true">&#9733;</span> {voteAvg}
+          </span>
+        )}
+        {resolvedMediaType === "tv" && (
+          <span className="movie-media-pill">TV</span>
+        )}
+        {isUpcoming && <span className="cm-status-pill--upcoming">Upcoming</span>}
       </div>
       <div className="movie-card-body">
         <h3 className="movie-card-title" title={title}>
           {title}
         </h3>
-        <p className="movie-card-meta">{releaseYear}</p>
+        <div className="cm-card-meta-row">
+          <DatePill date={rawDate} fallback="TBA" />
+          <div className="cm-card-meta-badges">
+            <span className="cm-type-pill">{resolvedMediaType === "tv" ? "TV" : "Movie"}</span>
+          </div>
+        </div>
       </div>
     </Link>
   );

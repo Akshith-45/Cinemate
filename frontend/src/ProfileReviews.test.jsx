@@ -313,8 +313,8 @@ describe("CineMate Profile & Reviews Experience", () => {
 
     const gistTab = await screen.findByTestId("profile-gist-tab");
     expect(gistTab).toBeTruthy();
-    expect(screen.getByText("Zero trust in reliable narrators")).toBeTruthy();
-    expect(screen.getByText("Respects tight screenplay payoffs")).toBeTruthy();
+    expect(screen.getByText("You pause every 4 minutes to build a conspiracy board.")).toBeTruthy();
+    expect(screen.getByText("Watched Shutter Island 3 times.")).toBeTruthy();
     expect(screen.getByText("Director: Christopher Nolan (3x)")).toBeTruthy();
     expect(screen.getByText(/Still checking if the top stopped spinning/i)).toBeTruthy();
   });

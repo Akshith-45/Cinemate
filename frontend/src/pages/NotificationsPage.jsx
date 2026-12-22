@@ -5,6 +5,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../api/notificationApi";
+import { formatNumericDate } from "../utils/dateFormat";
 
 function formatRelativeTime(iso) {
   if (!iso) return "";
@@ -18,7 +19,15 @@ function formatRelativeTime(iso) {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  return formatNumericDate(iso, "");
+}
+
+function publishUnreadCount(count) {
+  window.dispatchEvent(
+    new CustomEvent("cinemate:notifications-updated", {
+      detail: { unreadCount: count },
+    })
+  );
 }
 
 export default function NotificationsPage({ onUnreadCountChange = null }) {
@@ -65,6 +74,7 @@ export default function NotificationsPage({ onUnreadCountChange = null }) {
       setItems((prev) => prev.map((it) => ({ ...it, is_read: true })));
       setUnreadCount(0);
       if (onUnreadCountChange) onUnreadCountChange(0);
+      publishUnreadCount(0);
     } catch (err) {
       setError(err?.message || "Unable to mark all notifications as read.");
     }
@@ -78,6 +88,8 @@ export default function NotificationsPage({ onUnreadCountChange = null }) {
         const nextUnread = Number(res.unread_count ?? Math.max(0, unreadCount - 1));
         setUnreadCount(nextUnread);
         if (onUnreadCountChange) onUnreadCountChange(nextUnread);
+        publishUnreadCount(nextUnread);
+        publishUnreadCount(nextUnread);
       } catch {
         // Still allow navigation
       }
@@ -94,6 +106,19 @@ export default function NotificationsPage({ onUnreadCountChange = null }) {
     if (notif.related_resource_type === "user" && notif.related_resource_id) {
       navigate(`/users/${notif.related_resource_id}`);
       return;
+    }
+    if (
+      (notif.notification_type === "review_commented" || notif.notification_type === "review_liked") &&
+      notif.related_resource_type === "review" &&
+      notif.related_resource_id
+    ) {
+      const tid = notif.metadata?.tmdb_id;
+      if (tid) {
+        const mtype = notif.metadata?.media_type === "tv" ? "tv" : "movie";
+        const base = mtype === "tv" ? `/tv/${tid}` : `/movies/${tid}`;
+        navigate(`${base}?review=${encodeURIComponent(notif.related_resource_id)}&comments=1`);
+        return;
+      }
     }
     const tid = notif.metadata?.tmdb_id;
     const mtype = notif.metadata?.media_type === "tv" ? "tv" : "movie";

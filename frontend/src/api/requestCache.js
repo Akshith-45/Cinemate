@@ -7,11 +7,69 @@ const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_ERROR_COOLDOWN_MS = 4000;
 const MAX_RETRY_AFTER_COOLDOWN_MS = 60 * 1000;
 const MAX_CACHE_ENTRIES = 300;
+const SESSION_STORAGE_PREFIX = "cm_rc_v1:";
 
 const responseCache = new Map();
 const inFlightRequests = new Map();
 const cooldownRegistry = new Map();
 const mediaSummaryCache = new Map();
+
+function readPersistedCache(cacheKey) {
+  if (typeof window === "undefined" || !window.sessionStorage) return null;
+  try {
+    const raw = window.sessionStorage.getItem(`${SESSION_STORAGE_PREFIX}${cacheKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !("data" in parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedCache(cacheKey, entry) {
+  if (typeof window === "undefined" || !window.sessionStorage) return;
+  try {
+    window.sessionStorage.setItem(`${SESSION_STORAGE_PREFIX}${cacheKey}`, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+function clearPersistedCache(prefix = "") {
+  if (typeof window === "undefined" || !window.sessionStorage) return;
+  try {
+    const toRemove = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const k = window.sessionStorage.key(i);
+      if (!k || !k.startsWith(SESSION_STORAGE_PREFIX)) continue;
+      const rawKey = k.slice(SESSION_STORAGE_PREFIX.length);
+      if (!prefix || rawKey.startsWith(prefix)) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      window.sessionStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function peekCachedResponse(cacheKey, { allowStale = true } = {}) {
+  const now = Date.now();
+  let cached = responseCache.get(cacheKey);
+  if (!cached) {
+    cached = readPersistedCache(cacheKey);
+    if (cached) {
+      responseCache.set(cacheKey, cached);
+    }
+  }
+  if (!cached) return null;
+  if (cached.expiresAt > now) return cached.data;
+  if (allowStale && cached.staleUntil && cached.staleUntil > now) return cached.data;
+  return null;
+}
 
 const metrics = {
   networkRequests: 0,
@@ -133,22 +191,96 @@ export function runCachedGet(
   fetcher,
   {
     ttlMs = DEFAULT_CACHE_TTL_MS,
+    staleTtlMs = 0,
+    persist = false,
     forceRefresh = false,
     signal = undefined,
     cooldownMs = DEFAULT_ERROR_COOLDOWN_MS,
+    onRevalidate = undefined,
   } = {}
 ) {
   if (signal?.aborted) {
     return raceWithAbort(Promise.resolve(null), signal);
   }
 
+  const startFlight = () => {
+    const existingFlight = inFlightRequests.get(cacheKey);
+    if (existingFlight) {
+      metrics.dedupHits += 1;
+      return existingFlight;
+    }
+
+    metrics.networkRequests += 1;
+    const flightPromise = Promise.resolve()
+      .then(() => fetcher())
+      .then((result) => {
+        cooldownRegistry.delete(cacheKey);
+        if (ttlMs > 0) {
+          const ts = Date.now();
+          const entry = {
+            data: result,
+            expiresAt: ts + ttlMs,
+            staleUntil: ts + ttlMs + Math.max(0, staleTtlMs),
+          };
+          responseCache.set(cacheKey, entry);
+          pruneMapIfNeeded(responseCache);
+          if (persist) {
+            writePersistedCache(cacheKey, entry);
+          }
+        }
+        return result;
+      })
+      .catch((err) => {
+        if (err?.code !== "REQUEST_ABORTED") {
+          const retryWaitMs =
+            typeof err?.retryAfter === "number" && err.retryAfter > 0
+              ? Math.min(err.retryAfter * 1000, MAX_RETRY_AFTER_COOLDOWN_MS)
+              : cooldownMs;
+          if (retryWaitMs > 0) {
+            cooldownRegistry.set(cacheKey, {
+              until: Date.now() + retryWaitMs,
+              error: err,
+            });
+          }
+        }
+        throw err;
+      })
+      .finally(() => {
+        if (inFlightRequests.get(cacheKey) === flightPromise) {
+          inFlightRequests.delete(cacheKey);
+        }
+      });
+
+    inFlightRequests.set(cacheKey, flightPromise);
+    return flightPromise;
+  };
+
   const now = Date.now();
   if (!forceRefresh) {
     if (ttlMs > 0) {
-      const cached = responseCache.get(cacheKey);
+      let cached = responseCache.get(cacheKey);
+      if (!cached && persist) {
+        cached = readPersistedCache(cacheKey);
+        if (cached) {
+          responseCache.set(cacheKey, cached);
+        }
+      }
       if (cached) {
         if (cached.expiresAt > now) {
           metrics.cacheHits += 1;
+          return raceWithAbort(Promise.resolve(cached.data), signal);
+        }
+        if (staleTtlMs > 0 && cached.staleUntil && cached.staleUntil > now) {
+          metrics.cacheHits += 1;
+          if (!inFlightRequests.has(cacheKey)) {
+            startFlight()
+              .then((fresh) => {
+                if (!signal?.aborted && typeof onRevalidate === "function") {
+                  onRevalidate(fresh);
+                }
+              })
+              .catch(() => {});
+          }
           return raceWithAbort(Promise.resolve(cached.data), signal);
         }
         responseCache.delete(cacheKey);
@@ -167,49 +299,7 @@ export function runCachedGet(
     cooldownRegistry.delete(cacheKey);
   }
 
-  const existingFlight = inFlightRequests.get(cacheKey);
-  if (existingFlight) {
-    metrics.dedupHits += 1;
-    return raceWithAbort(existingFlight, signal);
-  }
-
-  metrics.networkRequests += 1;
-  const flightPromise = Promise.resolve()
-    .then(() => fetcher())
-    .then((result) => {
-      cooldownRegistry.delete(cacheKey);
-      if (ttlMs > 0) {
-        responseCache.set(cacheKey, {
-          data: result,
-          expiresAt: Date.now() + ttlMs,
-        });
-        pruneMapIfNeeded(responseCache);
-      }
-      return result;
-    })
-    .catch((err) => {
-      if (err?.code !== "REQUEST_ABORTED") {
-        const retryWaitMs =
-          typeof err?.retryAfter === "number" && err.retryAfter > 0
-            ? Math.min(err.retryAfter * 1000, MAX_RETRY_AFTER_COOLDOWN_MS)
-            : cooldownMs;
-        if (retryWaitMs > 0) {
-          cooldownRegistry.set(cacheKey, {
-            until: Date.now() + retryWaitMs,
-            error: err,
-          });
-        }
-      }
-      throw err;
-    })
-    .finally(() => {
-      if (inFlightRequests.get(cacheKey) === flightPromise) {
-        inFlightRequests.delete(cacheKey);
-      }
-    });
-
-  inFlightRequests.set(cacheKey, flightPromise);
-  return raceWithAbort(flightPromise, signal);
+  return raceWithAbort(startFlight(), signal);
 }
 
 export function invalidateCache(prefix = "") {
@@ -217,6 +307,7 @@ export function invalidateCache(prefix = "") {
     responseCache.clear();
     cooldownRegistry.clear();
     mediaSummaryCache.clear();
+    clearPersistedCache("");
     return;
   }
   for (const k of responseCache.keys()) {
@@ -225,4 +316,5 @@ export function invalidateCache(prefix = "") {
   for (const k of cooldownRegistry.keys()) {
     if (k.startsWith(prefix)) cooldownRegistry.delete(k);
   }
+  clearPersistedCache(prefix);
 }

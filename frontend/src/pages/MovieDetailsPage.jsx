@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
+  fetchIntelligentSimilar,
   fetchMovieCredits,
   fetchMovieDetails,
   fetchMovieVideos,
@@ -9,13 +10,36 @@ import {
   fetchTvDetails,
   fetchTvWatchProviders,
   getTmdbImageUrl,
+  peekIntelligentSimilar,
   resolveProviderLogoUrl,
 } from "../api/movieApi";
 import AddToCollectionModal from "../components/AddToCollectionModal";
+import DatePill from "../components/DatePill";
 import MovieActivityControls from "../components/MovieActivityControls";
 import MovieReviewsSection from "../components/MovieReviewsSection";
 import MovieSection from "../components/MovieSection";
+import UnifiedRecommendationSkeleton from "../components/UnifiedRecommendationSkeleton";
 import { useAuth } from "../context/AuthContext";
+import { formatLongDate } from "../utils/dateFormat";
+
+const UNRELEASED_STATUSES = new Set([
+  "planned",
+  "in production",
+  "post production",
+  "rumored",
+  "canceled",
+  "cancelled",
+]);
+
+function isReleasedRecommendationItem(item) {
+  if (!item || typeof item !== "object") return false;
+  const status = String(item.status || "").trim().toLowerCase();
+  if (UNRELEASED_STATUSES.has(status)) return false;
+  const rawDate = String(item.release_date || item.first_air_date || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}/.test(rawDate)) return false;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return rawDate.slice(0, 10) <= todayIso;
+}
 
 const COMMON_REGIONS = ["IN", "US", "GB", "CA", "AU", "FR", "DE", "JP"];
 const INTERMEDIARY_DOMAINS = ["themoviedb.org", "tmdb.org", "justwatch.com", "watchmode.com"];
@@ -228,12 +252,21 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   const resolvedMediaType =
     propMediaType === "tv" || searchParams.get("type") === "tv" ? "tv" : "movie";
 
+  const currentSourceKey = `${resolvedMediaType}:${tmdbId}`;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [movie, setMovie] = useState(null);
   const [credits, setCredits] = useState({ cast: [], crew: [] });
   const [videos, setVideos] = useState([]);
   const [similar, setSimilar] = useState({ items: [], error: "" });
+  const [intelligentSimilar, setIntelligentSimilar] = useState({
+    loading: true,
+    items: [],
+    target: null,
+    error: "",
+    sourceKey: currentSourceKey,
+  });
   const [watchRegion, setWatchRegion] = useState("");
   const [watchData, setWatchData] = useState({
     country: "IN",
@@ -247,11 +280,100 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
     error: "",
   });
   const [reloadCount, setReloadCount] = useState(0);
+  const [recRetryCount, setRecRetryCount] = useState(0);
+  const [watchRetryCount, setWatchRetryCount] = useState(0);
   const [collectionModalOpen, setCollectionModalOpen] = useState(false);
+  const recSeqRef = useRef(0);
+  const watchSeqRef = useRef(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const forceRecRefresh = reloadCount > 0 || recRetryCount > 0;
+    const recSeq = ++recSeqRef.current;
+
+    const extractUnified = (payload) => {
+      const raw = Array.isArray(payload?.items)
+        ? payload.items
+        : (payload?.sections || []).flatMap((sec) => sec.items || []);
+      return raw.filter(isReleasedRecommendationItem);
+    };
+
+    const cachedRec = !forceRecRefresh
+      ? peekIntelligentSimilar(tmdbId, resolvedMediaType, { limit: 6 })
+      : null;
+
+    if (cachedRec?.data) {
+      setIntelligentSimilar({
+        loading: false,
+        items: extractUnified(cachedRec.data),
+        target: cachedRec.data.target || null,
+        error: "",
+        sourceKey: currentSourceKey,
+      });
+    } else {
+      setIntelligentSimilar({
+        loading: true,
+        items: [],
+        target: null,
+        error: "",
+        sourceKey: currentSourceKey,
+      });
+    }
+
+    fetchIntelligentSimilar(
+      tmdbId,
+      resolvedMediaType,
+      { limit: 6 },
+      {
+        signal: controller.signal,
+        forceRefresh: forceRecRefresh,
+        onRevalidate: (freshRes) => {
+          if (controller.signal.aborted || recSeqRef.current !== recSeq) return;
+          const freshPayload = freshRes?.data || {};
+          setIntelligentSimilar({
+            loading: false,
+            items: extractUnified(freshPayload),
+            target: freshPayload.target || null,
+            error: "",
+            sourceKey: currentSourceKey,
+          });
+        },
+      }
+    )
+      .then((res) => {
+        if (controller.signal.aborted || recSeqRef.current !== recSeq) return;
+        const payload = res?.data || {};
+        setIntelligentSimilar({
+          loading: false,
+          items: extractUnified(payload),
+          target: payload.target || null,
+          error: "",
+          sourceKey: currentSourceKey,
+        });
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted && recSeqRef.current === recSeq && err?.code !== "REQUEST_ABORTED") {
+          setIntelligentSimilar((prev) =>
+            prev.sourceKey === currentSourceKey && prev.items.length > 0
+              ? { ...prev, loading: false }
+              : {
+                  loading: false,
+                  items: [],
+                  target: null,
+                  error: err?.message || "Unable to load recommendations right now.",
+                  sourceKey: currentSourceKey,
+                }
+          );
+        }
+      });
+
+    return () => controller.abort();
+  }, [tmdbId, resolvedMediaType, currentSourceKey, reloadCount, recRetryCount]);
 
   useEffect(() => {
     const controller = new AbortController();
     const forceRefresh = reloadCount > 0;
+
     setLoading(true);
     setError("");
     setMovie(null);
@@ -286,7 +408,10 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
           setVideos(detailsData.videos.results);
         }
         if (detailsData.similar?.results) {
-          setSimilar({ items: detailsData.similar.results, error: "" });
+          setSimilar({
+            items: detailsData.similar.results.filter(isReleasedRecommendationItem),
+            error: "",
+          });
         }
 
         if (resolvedMediaType === "movie") {
@@ -343,15 +468,53 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   useEffect(() => {
     const controller = new AbortController();
     const requestedRegion = watchRegion || user?.preferred_country || "IN";
+    const watchTargetKey = `${resolvedMediaType}:${tmdbId}:${requestedRegion}`;
+    const watchSeq = ++watchSeqRef.current;
+    const forceWatchRefresh = watchRetryCount > 0;
 
-    setWatchData((prev) => ({ ...prev, loading: true, error: "" }));
+    setWatchData((prev) =>
+      prev.targetKey === watchTargetKey && prev.totalCount > 0
+        ? { ...prev, loading: forceWatchRefresh, error: "" }
+        : {
+            country: requestedRegion,
+            categories: { subscription: [], free: [], free_with_ads: [], rent: [], buy: [] },
+            totalCount: 0,
+            directLinksCount: 0,
+            sourcesUsed: [],
+            lastUpdated: null,
+            attribution: null,
+            loading: true,
+            error: "",
+            targetKey: watchTargetKey,
+          }
+    );
 
     const fetcher =
       resolvedMediaType === "tv" ? fetchTvWatchProviders : fetchMovieWatchProviders;
 
-    fetcher(tmdbId, { country: requestedRegion }, { signal: controller.signal })
+    fetcher(
+      tmdbId,
+      { country: requestedRegion },
+      {
+        signal: controller.signal,
+        forceRefresh: forceWatchRefresh,
+        onRevalidate: (freshRes) => {
+          if (controller.signal.aborted || watchSeqRef.current !== watchSeq) return;
+          const normalized = normalizeWatchProviderPayload(
+            freshRes?.data,
+            requestedRegion || "IN"
+          );
+          setWatchData({
+            ...normalized,
+            loading: false,
+            error: "",
+            targetKey: watchTargetKey,
+          });
+        },
+      }
+    )
       .then((res) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || watchSeqRef.current !== watchSeq) return;
         const normalized = normalizeWatchProviderPayload(
           res.data,
           requestedRegion || "IN"
@@ -360,28 +523,44 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
           ...normalized,
           loading: false,
           error: "",
+          targetKey: watchTargetKey,
         });
       })
       .catch((err) => {
-        if (controller.signal.aborted || err.code === "REQUEST_ABORTED") return;
-        setWatchData((prev) => ({
-          ...prev,
-          loading: false,
-          error: err.message || "Unable to load streaming availability.",
-        }));
+        if (
+          controller.signal.aborted ||
+          err.code === "REQUEST_ABORTED" ||
+          watchSeqRef.current !== watchSeq
+        ) {
+          return;
+        }
+        setWatchData((prev) =>
+          prev.targetKey === watchTargetKey && prev.totalCount > 0
+            ? { ...prev, loading: false }
+            : {
+                ...prev,
+                country: requestedRegion,
+                loading: false,
+                error: err.message || "Unable to load streaming availability.",
+                targetKey: watchTargetKey,
+              }
+        );
       });
 
     return () => controller.abort();
-  }, [tmdbId, resolvedMediaType, watchRegion, user?.preferred_country]);
+  }, [tmdbId, resolvedMediaType, watchRegion, user?.preferred_country, watchRetryCount]);
 
   if (loading) {
     return (
-      <div className="stack">
+      <div className="stack-lg">
         <div className="card skeleton-hero" aria-busy="true">
           <div className="skeleton-line skeleton-line-lg" />
           <div className="skeleton-line" />
           <div className="skeleton-line skeleton-line-sm" />
         </div>
+        <section className="stack-md" aria-label="Intelligent Recommendations">
+          <UnifiedRecommendationSkeleton count={6} />
+        </section>
       </div>
     );
   }
@@ -410,7 +589,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
 
   const displayTitle = movie.title || movie.name || "Untitled";
   const rawReleaseDate = movie.release_date || movie.first_air_date || "";
-  const releaseDate = rawReleaseDate || "Release date TBA";
+  const releaseDate = formatLongDate(rawReleaseDate, "Release date TBA");
   const todayIso = new Date().toISOString().slice(0, 10);
   const statusLower = String(movie.status || "").trim().toLowerCase();
   const isUpcoming =
@@ -446,18 +625,25 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   return (
     <div className="stack-lg">
       <div>
-        <Link to="/" className="nav-link">
-          &larr; Back to Discover
+        <Link to="/" className="cm-back-link">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
+          </svg>
+          <span>Back to Discover</span>
         </Link>
       </div>
 
       <section className="details-hero card">
         {backdropUrl && (
-          <div
-            className="details-backdrop"
-            style={{ backgroundImage: `url(${backdropUrl})` }}
-            aria-hidden="true"
-          />
+          <>
+            <div
+              className="details-backdrop"
+              style={{ backgroundImage: `url(${backdropUrl})` }}
+              aria-hidden="true"
+            />
+            <div className="details-backdrop-scrim" aria-hidden="true" />
+          </>
         )}
 
         <div className="details-hero-content">
@@ -472,24 +658,44 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
           <div className="stack">
             <div>
               <h1 className="details-title">{displayTitle}</h1>
-              {movie.tagline && <p className="muted">{movie.tagline}</p>}
+              {movie.tagline && <p className="details-tagline">{movie.tagline}</p>}
             </div>
 
-            <div className="meta-row">
-              <span>{releaseDate}</span>
-              <span>&middot;</span>
-              <span>{formatRuntime(runtimeMinutes)}</span>
+            <div className="details-meta-pills" aria-label="Title metadata">
+              <span className="details-meta-pill">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <span>{releaseDate}</span>
+              </span>
+
+              {runtimeMinutes !== null && (
+                <span className="details-meta-pill">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="12 6 12 12 16 14" />
+                  </svg>
+                  <span>{formatRuntime(runtimeMinutes)}</span>
+                </span>
+              )}
+
               {directors.length > 0 && (
-                <>
-                  <span>&middot;</span>
+                <span className="details-meta-pill">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
                   <span>
                     {resolvedMediaType === "tv" ? "Created by " : "Directed by "}
                     {directors.map((d, idx) => (
                       <span key={d.id || d.name}>
                         {idx > 0 ? ", " : ""}
                         {d.id ? (
-                          <Link to={`/people/${d.id}`} className="nav-link">
-                            <strong>{d.name}</strong>
+                          <Link to={`/people/${d.id}`} className="cm-person-link">
+                            {d.name}
                           </Link>
                         ) : (
                           <strong>{d.name}</strong>
@@ -497,7 +703,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
                       </span>
                     ))}
                   </span>
-                </>
+                </span>
               )}
             </div>
 
@@ -511,7 +717,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
               </div>
             )}
 
-            <p className="overview-text">
+            <p className="details-synopsis">
               {movie.overview || "No overview is available for this title."}
             </p>
 
@@ -546,11 +752,28 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
             </select>
           </div>
 
-          {watchData.loading && <p className="muted">Checking streaming availability...</p>}
+          {watchData.loading && (
+            <div className="provider-list" aria-busy="true" aria-label="Loading streaming providers" data-testid="watch-providers-skeleton">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="skeleton-pill"
+                  style={{ width: "8.5rem", height: "2.25rem", borderRadius: "8px" }}
+                />
+              ))}
+            </div>
+          )}
 
           {!watchData.loading && watchData.error && (
-            <div className="alert alert-error" role="alert">
-              {watchData.error}
+            <div className="alert alert-error section-error" role="alert">
+              <span>{watchData.error}</span>
+              <button
+                type="button"
+                className="button button-secondary button-sm"
+                onClick={() => setWatchRetryCount((c) => c + 1)}
+              >
+                Retry
+              </button>
             </div>
           )}
 
@@ -675,13 +898,129 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         )}
       </section>
 
-      <MovieSection
-        title={resolvedMediaType === "tv" ? "Similar Shows" : "Similar Movies"}
-        movies={similar.items}
-        error={similar.error}
-        emptyMessage="No similar titles found."
-        maxItems={12}
-      />
+      {intelligentSimilar.loading &&
+      (intelligentSimilar.sourceKey !== currentSourceKey || intelligentSimilar.items.length === 0) ? (
+        <section className="stack-md" aria-label="Intelligent Recommendations">
+          <div className="section-header">
+            <div>
+              <h2>Recommended For You Next</h2>
+              <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                Ranked by franchise continuity, universe, characters, director, cast &amp; language
+              </p>
+            </div>
+          </div>
+          <UnifiedRecommendationSkeleton count={6} />
+        </section>
+      ) : intelligentSimilar.error && intelligentSimilar.items.length === 0 ? (
+        <section className="stack-md" aria-label="Intelligent Recommendations">
+          <div className="section-header">
+            <h2>Recommended For You Next</h2>
+          </div>
+          <div className="alert alert-error section-error" role="alert">
+            <span>{intelligentSimilar.error}</span>
+            <button
+              type="button"
+              className="button button-secondary button-sm"
+              onClick={() => setRecRetryCount((c) => c + 1)}
+            >
+              Retry
+            </button>
+          </div>
+        </section>
+      ) : intelligentSimilar.sourceKey === currentSourceKey && intelligentSimilar.items.length > 0 ? (
+        <section className="stack-md" aria-label="Intelligent Recommendations">
+          <div className="section-header">
+            <div>
+              <h2>Recommended For You Next</h2>
+              <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                {intelligentSimilar.target?.collection?.name
+                  ? `Part of ${intelligentSimilar.target.collection.name} · Ranked by franchise continuity, director, cast & tone`
+                  : "Ranked by franchise continuity, universe, characters, director, cast & language"}
+              </p>
+            </div>
+          </div>
+
+          <div className="unified-rec-grid">
+            {intelligentSimilar.items.map((item) => {
+              const itemPoster = getTmdbImageUrl(item.poster_path, "w342");
+              const itemPath =
+                item.media_type === "tv" ? `/tv/${item.tmdb_id}` : `/movies/${item.tmdb_id}`;
+              const rawItemDate = item.release_date || item.first_air_date || "";
+              const itemFallback = item.release_year ? String(item.release_year) : "TBA";
+              const secondaryNote =
+                Array.isArray(item.secondary_relationships) && item.secondary_relationships.length > 0
+                  ? `${item.explanation} (Also: ${item.secondary_relationships.join(", ")})`
+                  : item.explanation;
+              return (
+                <Link
+                  key={`unified-${item.media_type}-${item.tmdb_id}`}
+                  to={itemPath}
+                  className="movie-card intelligent-rec-card"
+                  title={secondaryNote || item.title}
+                >
+                  <div className="movie-poster-wrap">
+                    {itemPoster ? (
+                      <img
+                        src={itemPoster}
+                        alt={item.title}
+                        className="movie-poster"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="movie-poster-fallback" aria-hidden="true">
+                        <span>No Poster</span>
+                      </div>
+                    )}
+                    {Number(item.cinemate_rating_count || 0) > 0 &&
+                      typeof (item.cinemate_rating_avg ?? item.cinemate_average_rating) === "number" &&
+                      (item.cinemate_rating_avg ?? item.cinemate_average_rating) > 0 && (
+                        <span className="movie-rating-pill">
+                          <span className="movie-rating-star" aria-hidden="true">&#9733;</span>{" "}
+                          {(item.cinemate_rating_avg ?? item.cinemate_average_rating).toFixed(1)}
+                        </span>
+                      )}
+                  </div>
+                  <div className="movie-card-body stack-xs">
+                    <span
+                      className={`relationship-badge relationship-badge--${item.relationship_type || "default"}`}
+                    >
+                      {item.relationship_label}
+                    </span>
+                    <h4 className="movie-card-title" title={item.title}>
+                      {item.title}
+                    </h4>
+                    <div className="cm-card-meta-row">
+                      <DatePill date={rawItemDate} fallback={itemFallback} />
+                      <div className="cm-card-meta-badges">
+                        <span className="cm-type-pill">
+                          {item.media_type === "tv" ? "TV" : "Movie"}
+                        </span>
+                        {item.is_watched && (
+                          <span className="cm-type-pill">Watched</span>
+                        )}
+                        {!item.is_watched && item.in_watchlist && (
+                          <span className="cm-type-pill">Watchlist</span>
+                        )}
+                      </div>
+                    </div>
+                    {item.explanation && (
+                      <p className="intelligent-rec-expl">
+                        {item.explanation}
+                      </p>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : similar.items.length > 0 ? (
+        <MovieSection
+          title={resolvedMediaType === "tv" ? "Similar Shows" : "Similar Movies"}
+          movies={similar.items}
+          maxItems={12}
+        />
+      ) : null}
 
       <MovieReviewsSection
         tmdbId={tmdbId}
@@ -689,6 +1028,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         movieTitle={displayTitle}
         isUpcoming={isUpcoming}
         releaseDateLabel={rawReleaseDate}
+        initialCommentsReviewId={searchParams.get("review") || ""}
       />
 
       <AddToCollectionModal

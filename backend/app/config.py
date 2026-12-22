@@ -107,6 +107,14 @@ class BaseConfig:
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     PRIMARY_AI_PROVIDER: str = (os.getenv("PRIMARY_AI_PROVIDER", "gemini") or "gemini").strip().lower()
     FALLBACK_AI_PROVIDER: str = (os.getenv("FALLBACK_AI_PROVIDER", "groq") or "groq").strip().lower()
+    GIST_PROVIDER_TIMEOUT_SECONDS: int = int(os.getenv("GIST_PROVIDER_TIMEOUT_SECONDS", "20"))
+    GIST_PROVIDER_MAX_RETRIES: int = int(os.getenv("GIST_PROVIDER_MAX_RETRIES", "2"))
+    GIST_PROVIDER_RETRY_BACKOFF_SECONDS: float = float(
+        os.getenv("GIST_PROVIDER_RETRY_BACKOFF_SECONDS", "0.8")
+    )
+    GIST_PROVIDER_MAX_RETRY_WAIT_SECONDS: float = float(
+        os.getenv("GIST_PROVIDER_MAX_RETRY_WAIT_SECONDS", "6.0")
+    )
     PREFERENCE_EXPLICIT_WEIGHT: float = float(os.getenv("PREFERENCE_EXPLICIT_WEIGHT", "0.6"))
     PREFERENCE_BEHAVIOURAL_WEIGHT: float = float(os.getenv("PREFERENCE_BEHAVIOURAL_WEIGHT", "0.4"))
     REC_WEIGHT_GENRES: float = float(os.getenv("REC_WEIGHT_GENRES", "2.5"))
@@ -148,6 +156,7 @@ class BaseConfig:
         os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY", "IN") or "IN"
     ).upper()
     WATCHMODE_API_KEY: str = os.getenv("WATCHMODE_API_KEY", "")
+    INTEGRATION_ENCRYPTION_KEY: str = os.getenv("INTEGRATION_ENCRYPTION_KEY", "")
     WATCHMODE_BASE_URL: str = (
         os.getenv("WATCHMODE_BASE_URL", "https://api.watchmode.com/v1")
         or "https://api.watchmode.com/v1"
@@ -208,6 +217,14 @@ class BaseConfig:
             "FALLBACK_AI_PROVIDER": (
                 os.getenv("FALLBACK_AI_PROVIDER", "groq") or "groq"
             ).strip().lower(),
+            "GIST_PROVIDER_TIMEOUT_SECONDS": int(os.getenv("GIST_PROVIDER_TIMEOUT_SECONDS", "20")),
+            "GIST_PROVIDER_MAX_RETRIES": int(os.getenv("GIST_PROVIDER_MAX_RETRIES", "2")),
+            "GIST_PROVIDER_RETRY_BACKOFF_SECONDS": float(
+                os.getenv("GIST_PROVIDER_RETRY_BACKOFF_SECONDS", "0.8")
+            ),
+            "GIST_PROVIDER_MAX_RETRY_WAIT_SECONDS": float(
+                os.getenv("GIST_PROVIDER_MAX_RETRY_WAIT_SECONDS", "6.0")
+            ),
             "PREFERENCE_EXPLICIT_WEIGHT": float(os.getenv("PREFERENCE_EXPLICIT_WEIGHT", "0.6")),
             "PREFERENCE_BEHAVIOURAL_WEIGHT": float(
                 os.getenv("PREFERENCE_BEHAVIOURAL_WEIGHT", "0.4")
@@ -274,6 +291,8 @@ class BaseConfig:
             "CLOUDINARY_CLOUD_NAME": os.getenv("CLOUDINARY_CLOUD_NAME", ""),
             "CLOUDINARY_API_KEY": os.getenv("CLOUDINARY_API_KEY", ""),
             "CLOUDINARY_API_SECRET": os.getenv("CLOUDINARY_API_SECRET", ""),
+            "WATCHMODE_API_KEY": os.getenv("WATCHMODE_API_KEY", ""),
+            "INTEGRATION_ENCRYPTION_KEY": os.getenv("INTEGRATION_ENCRYPTION_KEY", ""),
         }
 
 

@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 
 from app.extensions import mongo
 from app.models.user_model import utc_now
+from app.utils.db_indexes import ensure_indexes_once
 from app.utils.errors import DatabaseConnectionError, ValidationError
 from app.utils.validators import (
     check_no_nosql_operators,
@@ -61,6 +62,10 @@ def _serialize_activity_event(doc: dict[str, Any]) -> dict[str, Any]:
 def ensure_activity_event_indexes(db: Database[Any] | None = None) -> None:
     """Create query indexes on activity_events idempotently."""
     target_db = _resolve_db(db)
+    ensure_indexes_once(target_db, "activity_events", _create_activity_event_indexes)
+
+
+def _create_activity_event_indexes(target_db: Database[Any]) -> None:
     try:
         target_db[ACTIVITY_EVENTS_COLLECTION].create_indexes(
             [

@@ -3,6 +3,7 @@ import {
   getCachedMediaSummary,
   getMediaKey,
   normalizeMediaType,
+  peekCachedResponse,
   seedMediaSummaries,
 } from "./requestCache";
 
@@ -138,6 +139,59 @@ export async function fetchNowPlayingMovies({ page, language, region } = {}, opt
   return res;
 }
 
+export async function fetchCuratedCatalog(options = {}) {
+  return cachedMovieRequest("/catalog/curated", options);
+}
+
+export async function fetchTheatricalSpotlight({ region = "IN", language } = {}, options = {}) {
+  return cachedMovieRequest(
+    `/catalog/theatrical-spotlight${buildQuery({ region, language })}`,
+    {
+      staleTtlMs: 30 * 60 * 1000,
+      ...options,
+    }
+  );
+}
+
+export async function searchIntelligentMovies({ query, page, year, language, region } = {}, options = {}) {
+  const res = await cachedMovieRequest(
+    `/movies/search/intelligent${buildQuery({ query, page, year, language, region })}`,
+    options
+  );
+  seedMediaSummaries(res?.data?.results, "movie");
+  return res;
+}
+
+export function getIntelligentSimilarCacheKey(tmdbId, mediaType = "movie", { limit = 6 } = {}) {
+  return `GET:/catalog/intelligent-similar${buildQuery({ tmdb_id: tmdbId, media_type: mediaType, limit })}`;
+}
+
+export function peekIntelligentSimilar(tmdbId, mediaType = "movie", { limit = 6 } = {}) {
+  return peekCachedResponse(getIntelligentSimilarCacheKey(tmdbId, mediaType, { limit }));
+}
+
+export async function fetchIntelligentSimilar(
+  tmdbId,
+  mediaType = "movie",
+  { limit = 8 } = {},
+  options = {}
+) {
+  const path = `/catalog/intelligent-similar${buildQuery({ tmdb_id: tmdbId, media_type: mediaType, limit })}`;
+  const res = await cachedMovieRequest(path, {
+    staleTtlMs: 15 * 60 * 1000,
+    persist: true,
+    ...options,
+  });
+  if (Array.isArray(res?.data?.items)) {
+    seedMediaSummaries(res.data.items, mediaType);
+  }
+  const sections = res?.data?.sections || [];
+  for (const sec of sections) {
+    seedMediaSummaries(sec.items, mediaType);
+  }
+  return res;
+}
+
 export async function discoverMovies(
   {
     page,
@@ -252,6 +306,8 @@ export function fetchMovieWatchProviders(tmdbId, { country, region } = {}, optio
   const qs = buildQuery({ country: effectiveCountry });
   return cachedMovieRequest(`/movies/${encodeURIComponent(tmdbId)}/watch-providers${qs}`, {
     cacheKey: `${getMediaKey("movie", tmdbId)}:watch-providers${qs}`,
+    timeoutMs: 25000,
+    staleTtlMs: 15 * 60 * 1000,
     ...options,
   });
 }
@@ -281,6 +337,8 @@ export function fetchTvWatchProviders(tmdbId, { country, region } = {}, options 
   const qs = buildQuery({ country: effectiveCountry });
   return cachedMovieRequest(`/tv/${encodeURIComponent(tmdbId)}/watch-providers${qs}`, {
     cacheKey: `${getMediaKey("tv", tmdbId)}:watch-providers${qs}`,
+    timeoutMs: 25000,
+    staleTtlMs: 15 * 60 * 1000,
     ...options,
   });
 }

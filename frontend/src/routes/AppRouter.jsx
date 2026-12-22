@@ -1,13 +1,18 @@
 import { Suspense, lazy } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import AdminLayout from "../components/AdminLayout";
 import Layout from "../components/Layout";
 import ProtectedRoute from "../components/ProtectedRoute";
 import DiscoverPage from "../pages/DiscoverPage";
-import LoginPage from "../pages/LoginPage";
 import NotFoundPage from "../pages/NotFoundPage";
+
+const LoginPage = lazy(() => import("../pages/LoginPage"));
 
 const AchievementsPage = lazy(() => import("../pages/AchievementsPage"));
 const AdminDashboardPage = lazy(() => import("../pages/AdminDashboardPage"));
+const AdminIntegrationsPage = lazy(() => import("../pages/AdminIntegrationsPage"));
+const AdminLoginPage = lazy(() => import("../pages/AdminLoginPage"));
+const AssistantPage = lazy(() => import("../pages/AssistantPage"));
 const CollectionDetailPage = lazy(() => import("../pages/CollectionDetailPage"));
 const CollectionsPage = lazy(() => import("../pages/CollectionsPage"));
 const FeedPage = lazy(() => import("../pages/FeedPage"));
@@ -29,8 +34,23 @@ export default function AppRouter() {
     <BrowserRouter>
       <Suspense
         fallback={
-          <div className="card">
-            <p className="muted">Loading CineMate...</p>
+          <div className="cm-route-skeleton" aria-busy="true" aria-label="Loading page">
+            <div className="card skeleton-hero">
+              <div className="skeleton-line skeleton-line-sm" />
+              <div className="skeleton-line skeleton-line-lg" />
+              <div className="skeleton-line" />
+            </div>
+            <div className="movie-grid">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="movie-card">
+                  <div className="movie-poster-wrap skeleton-block" />
+                  <div className="movie-card-body">
+                    <div className="skeleton-line skeleton-line-lg" />
+                    <div className="skeleton-line skeleton-line-sm" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         }
       >
@@ -47,6 +67,7 @@ export default function AppRouter() {
           <Route path="/movies/:tmdbId" element={<MovieDetailsPage mediaType="movie" />} />
           <Route path="/tv/:tmdbId" element={<MovieDetailsPage mediaType="tv" />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/assistant" element={<AssistantPage />} />
           <Route path="/status" element={<FoundationStatusPage />} />
 
           <Route element={<ProtectedRoute requireOnboarded={false} />}>
@@ -64,10 +85,25 @@ export default function AppRouter() {
             <Route path="/friends" element={<FriendsPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/users/:userId" element={<ProfilePage />} />
-            <Route path="/admin" element={<AdminDashboardPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
+        </Route>
+
+        <Route element={<AdminLayout />}>
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route
+            element={
+              <ProtectedRoute
+                requireOnboarded={false}
+                allowedRoles={["admin"]}
+                loginPath="/admin/login"
+              />
+            }
+          >
+            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin/integrations" element={<AdminIntegrationsPage />} />
+          </Route>
         </Route>
       </Routes>
       </Suspense>

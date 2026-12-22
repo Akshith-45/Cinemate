@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   createReviewComment,
   deleteReviewComment,
@@ -29,20 +29,22 @@ export default function ReviewCommentsModal({ open, review, onClose, onCommentsC
   const [newBody, setNewBody] = useState("");
   const [replyTo, setReplyTo] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const submissionLock = useRef(false);
 
-  const loadComments = useCallback(async () => {
+  const loadComments = useCallback(async (silent = false) => {
     if (!review?.id) return;
-    setLoading(true);
-    setError("");
+    if (!silent) setLoading(true);
+    if (!silent) setError("");
     try {
       const res = await fetchReviewComments(review.id, { page: 1, limit: 50 });
+      if (!open) return;
       setComments(res?.data?.items || []);
     } catch (err) {
-      setError(err.message || "Unable to load comments.");
+      if (!silent) setError(err.message || "Unable to load comments.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [review?.id]);
+  }, [open, review?.id]);
 
   useEffect(() => {
     if (open && review?.id) {
@@ -62,40 +64,112 @@ export default function ReviewCommentsModal({ open, review, onClose, onCommentsC
   async function handlePost(event) {
     event.preventDefault();
     const trimmed = newBody.trim();
-    if (!trimmed) return;
+    if (!trimmed || submissionLock.current) return;
+    submissionLock.current = true;
     setSubmitting(true);
     setError("");
+    const tempId = `optimistic-${Date.now()}`;
+    const optimisticComment = {
+      id: tempId,
+      body: trimmed,
+      user_id: user?.id,
+      author: {
+        id: user?.id,
+        username: user?.username,
+        display_name: user?.display_name,
+      },
+      created_at: new Date().toISOString(),
+      likes_count: 0,
+      liked_by_me: false,
+      replies: [],
+    };
+    setComments((prev) =>
+      replyTo
+        ? prev.map((comment) =>
+            comment.id === replyTo.id
+              ? { ...comment, replies: [...(comment.replies || []), optimisticComment] }
+              : comment
+          )
+        : [optimisticComment, ...prev]
+    );
+    setNewBody("");
+    setReplyTo(null);
+    onCommentsChanged?.(review.id, 1);
     try {
-      await createReviewComment(review.id, {
+      const res = await createReviewComment(review.id, {
         body: trimmed,
         parent_comment_id: replyTo?.id || null,
       });
-      setNewBody("");
-      setReplyTo(null);
-      await loadComments();
-      onCommentsChanged?.(review.id, 1);
+      const created = res?.data?.comment;
+      if (created) {
+        setComments((prev) =>
+          prev.map((comment) => {
+            if (comment.id === tempId) return created;
+            if (Array.isArray(comment.replies)) {
+              return {
+                ...comment,
+                replies: comment.replies.map((reply) => (reply.id === tempId ? created : reply)),
+              };
+            }
+            return comment;
+          })
+        );
+      }
+      void loadComments(true);
     } catch (err) {
+      setComments((prev) =>
+        prev
+          .filter((comment) => comment.id !== tempId)
+          .map((comment) => ({
+            ...comment,
+            replies: (comment.replies || []).filter((reply) => reply.id !== tempId),
+          }))
+      );
+      onCommentsChanged?.(review.id, -1);
       setError(err.message || "Unable to post comment.");
     } finally {
       setSubmitting(false);
+      submissionLock.current = false;
     }
   }
 
   async function handleToggleLike(comment) {
     if (!isAuthenticated) return;
+    const previousLiked = Boolean(comment.liked_by_me);
+    const previousCount = Number(comment.likes_count || 0);
+    const nextLiked = !previousLiked;
+    const nextCount = Math.max(0, previousCount + (nextLiked ? 1 : -1));
+    setComments((prev) =>
+      prev.map((c) => {
+        if (c.id === comment.id) {
+          return { ...c, liked_by_me: nextLiked, likes_count: nextCount };
+        }
+        if (Array.isArray(c.replies)) {
+          return {
+            ...c,
+            replies: c.replies.map((r) =>
+              r.id === comment.id
+                ? { ...r, liked_by_me: nextLiked, likes_count: nextCount }
+                : r
+            ),
+          };
+        }
+        return c;
+      })
+    );
     try {
       const res = comment.liked_by_me
         ? await unlikeReviewComment(comment.id)
         : await likeReviewComment(comment.id);
       const updatedLikes = res?.data?.likes_count;
-      const nextLiked = !comment.liked_by_me;
+      const confirmedLiked = !previousLiked;
       setComments((prev) =>
         prev.map((c) => {
           if (c.id === comment.id) {
             return {
               ...c,
-              liked_by_me: nextLiked,
-              likes_count: typeof updatedLikes === "number" ? updatedLikes : c.likes_count,
+              liked_by_me: confirmedLiked,
+              likes_count: typeof updatedLikes === "number" ? updatedLikes : nextCount,
             };
           }
           if (Array.isArray(c.replies)) {
@@ -105,8 +179,8 @@ export default function ReviewCommentsModal({ open, review, onClose, onCommentsC
                 r.id === comment.id
                   ? {
                       ...r,
-                      liked_by_me: nextLiked,
-                      likes_count: typeof updatedLikes === "number" ? updatedLikes : r.likes_count,
+                      liked_by_me: confirmedLiked,
+                      likes_count: typeof updatedLikes === "number" ? updatedLikes : nextCount,
                     }
                   : r
               ),
@@ -116,16 +190,54 @@ export default function ReviewCommentsModal({ open, review, onClose, onCommentsC
         })
       );
     } catch (err) {
+      setComments((prev) =>
+        prev.map((c) => {
+          if (c.id === comment.id) {
+            return { ...c, liked_by_me: previousLiked, likes_count: previousCount };
+          }
+          if (Array.isArray(c.replies)) {
+            return {
+              ...c,
+              replies: c.replies.map((r) =>
+                r.id === comment.id
+                  ? { ...r, liked_by_me: previousLiked, likes_count: previousCount }
+                  : r
+              ),
+            };
+          }
+          return c;
+        })
+      );
       setError(err.message || "Unable to update comment like.");
     }
   }
 
   async function handleDelete(commentId) {
+    let removedCount = 0;
+    setComments((prev) => {
+      let nextCount = 0;
+      const next = prev
+        .map((comment) => {
+          if (comment.id === commentId) {
+            nextCount = 1 + (comment.replies || []).length;
+            return null;
+          }
+          if (Array.isArray(comment.replies) && comment.replies.some((reply) => reply.id === commentId)) {
+            nextCount = 1;
+            return { ...comment, replies: comment.replies.filter((reply) => reply.id !== commentId) };
+          }
+          return comment;
+        })
+        .filter(Boolean);
+      removedCount = nextCount;
+      return next;
+    });
+    if (removedCount > 0) onCommentsChanged?.(review.id, -removedCount);
     try {
       await deleteReviewComment(commentId);
-      await loadComments();
-      onCommentsChanged?.(review.id, -1);
+      void loadComments(true);
     } catch (err) {
+      await loadComments(true);
       setError(err.message || "Unable to delete comment.");
     }
   }

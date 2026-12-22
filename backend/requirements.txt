@@ -3,6 +3,7 @@ Flask-CORS==6.0.5
 pymongo==4.20.3
 python-dotenv==1.2.4
 google-auth==2.38.0
+cryptography>=50.0.0,<51.0.0
 requests==2.34.2
 truststore==0.10.5
 cloudinary==1.43.0

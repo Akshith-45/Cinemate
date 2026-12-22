@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { fetchUserProfileActivity } from "../api/activityApi";
 import MovieCard from "./MovieCard";
 import MovieGridSkeleton from "./MovieGridSkeleton";
+import { formatNumericDate } from "../utils/dateFormat";
 
 const CATEGORY_LABELS = {
   watched: "Watched",
@@ -19,15 +20,7 @@ function formatActivityDate(state, category) {
         ? state.rated_at || state.updated_at
         : state.last_watched_at || state.updated_at;
   if (!raw) return "";
-  try {
-    return new Date(raw).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return "";
-  }
+  return formatNumericDate(raw, "");
 }
 
 export default function ProfileActivitySection({

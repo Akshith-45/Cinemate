@@ -4,6 +4,7 @@ import { fetchSocialFeed } from "../api/feedApi";
 import { getTmdbImageUrl } from "../api/movieApi";
 import ReviewCommentsModal from "../components/ReviewCommentsModal";
 import VerdictBadge from "../components/VerdictBadge";
+import { formatNumericDate } from "../utils/dateFormat";
 
 function formatRelativeTime(iso) {
   if (!iso) return "";
@@ -17,7 +18,7 @@ function formatRelativeTime(iso) {
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
+  return formatNumericDate(iso, "");
 }
 
 function activityLabel(entry) {
@@ -53,7 +54,12 @@ export default function FeedPage() {
     try {
       const res = await fetchSocialFeed({ page: pageNum, limit: 20 }, { signal });
       if (signal?.aborted) return;
-      setItems((prev) => (pageNum === 1 ? res.items || [] : [...prev, ...(res.items || [])]));
+      setItems((prev) => {
+        const incoming = res.items || [];
+        if (pageNum === 1) return incoming;
+        const seen = new Set(prev.map((entry) => entry.id));
+        return [...prev, ...incoming.filter((entry) => !seen.has(entry.id))];
+      });
       setHasNext(Boolean(res.has_next));
       setPage(pageNum);
     } catch (err) {

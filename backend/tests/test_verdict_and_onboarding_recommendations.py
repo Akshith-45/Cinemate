@@ -59,6 +59,7 @@ def _seed_movies() -> None:
             feature_data={
                 "title": title,
                 "release_year": 2014,
+                "release_date": "2014-01-01",
                 "original_language": "en",
                 "popularity": pop,
                 "vote_average": 8.0,
