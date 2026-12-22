@@ -252,6 +252,8 @@ def build_personality_evidence(user_id: Any) -> dict[str, Any]:
             "rising_directors": [x["label"] for x in (evolving.get("rising_directors") or [])[:2]],
         },
         "confidence": confidence,
+        "total_signals": int(supporting.get("total_signals", 0)),
+        "min_signals_required": 3,
         "insufficient_activity": insufficient_activity,
     }
     return evidence

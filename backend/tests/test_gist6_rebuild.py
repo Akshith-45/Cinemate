@@ -235,3 +235,40 @@ def test_gist_gemini_primary_groq_fallback_and_honest_evidence_fallback(db_app, 
         assert res3["provider_used"] == "evidence_fallback"
         assert res3["provider_status"] == "fallback"
         assert "6 watched titles" in res3["vibe_summary"]
+
+
+def test_gist_eligibility_threshold_progress_zero_one_two_and_three_signals(db_app, monkeypatch):
+    with db_app.app_context():
+        _seed_sample_catalogue()
+        uid = ObjectId()
+
+        # 0 signals
+        g0 = ai_gist_service.get_or_generate_gist(uid)
+        assert g0["insufficient_activity"] is True
+        assert g0["gist"]["progress"] == {"current_signals": 0, "required_signals": 3}
+        assert "3 cinematic signals" in g0["gist"]["verdict_line"]
+
+        # 1 signal (1 watched title)
+        upsert_user_movie_state(uid, 27205, "movie", updates={"watched": True, "watch_count": 1})
+        taste_profile_service.recalculate_taste_profile(uid)
+        g1 = ai_gist_service.get_or_generate_gist(uid)
+        assert g1["insufficient_activity"] is True
+        assert g1["gist"]["progress"] == {"current_signals": 1, "required_signals": 3}
+
+        # 2 signals (2 watched titles)
+        upsert_user_movie_state(uid, 157336, "movie", updates={"watched": True, "watch_count": 1})
+        taste_profile_service.recalculate_taste_profile(uid)
+        g2 = ai_gist_service.get_or_generate_gist(uid)
+        assert g2["insufficient_activity"] is True
+        assert g2["gist"]["progress"] == {"current_signals": 2, "required_signals": 3}
+
+        # 3 signals (add rating -> unlocks Gist)
+        upsert_user_movie_state(uid, 157336, "movie", updates={"watched": True, "watch_count": 1, "rating": 9.0})
+        taste_profile_service.recalculate_taste_profile(uid)
+        monkeypatch.setattr(
+            "app.services.ai_gist_service.requests.post",
+            lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("No external call")),
+        )
+        g3 = ai_gist_service.get_or_generate_gist(uid)
+        assert g3["insufficient_activity"] is False
+        assert g3["gist"]["status"] == "ready"

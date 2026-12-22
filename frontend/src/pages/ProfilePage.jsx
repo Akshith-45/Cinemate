@@ -617,9 +617,21 @@ export default function ProfilePage() {
             </div>
           ) : profileGist.insufficient_activity || gistBody.status === "insufficient_activity" ? (
             <div className="card stack profile-empty-state">
-              <span className="badge">Building Taste Profile</span>
-              <h3>{gistBody.title || "Not enough watch history yet"}</h3>
-              <p className="muted">{gistBody.punchline}</p>
+              <div className="row-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                <span className="badge">Building Taste Profile</span>
+                {gistBody?.progress && (
+                  <span className="badge">
+                    {Math.min(gistBody.progress.current_signals ?? 0, gistBody.progress.required_signals ?? 3)} /{" "}
+                    {gistBody.progress.required_signals ?? 3} signals logged
+                  </span>
+                )}
+              </div>
+              <h3>{gistBody.headline || gistBody.title || "Not enough activity yet"}</h3>
+              <p className="muted">
+                {gistBody.verdict_line ||
+                  gistBody.punchline ||
+                  "Log at least 3 cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist."}
+              </p>
             </div>
           ) : (
             <div className="card stack">

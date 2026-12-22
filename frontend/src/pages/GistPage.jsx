@@ -197,9 +197,22 @@ export default function GistPage() {
         </div>
       ) : isInsufficient ? (
         <section className="card stack">
-          <span className="badge">Building Your Profile</span>
-          <h2 style={{ margin: 0 }}>{gistBody.title}</h2>
-          <p className="overview-text">{gistBody.punchline}</p>
+          <div className="row-actions" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="badge">Building Your Profile</span>
+            <span className="badge" data-testid="gist-progress-badge">
+              {Math.min(
+                Number(evidence.total_signals ?? gistBody?.progress?.current_signals ?? evidence.watched_count ?? 0),
+                Number(evidence.min_signals_required ?? gistBody?.progress?.required_signals ?? 3)
+              )}{" "}
+              / {Number(evidence.min_signals_required ?? gistBody?.progress?.required_signals ?? 3)} signals logged
+            </span>
+          </div>
+          <h2 style={{ margin: 0 }}>{gistBody.headline || gistBody.title}</h2>
+          <p className="overview-text">
+            {gistBody.verdict_line ||
+              gistBody.punchline ||
+              "Log at least 3 cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist."}
+          </p>
           <div className="row-actions">
             <Link to="/" className="button">
               Explore Movies

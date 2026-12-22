@@ -251,6 +251,7 @@ export async function fetchMovieDetails(
   const cacheKey = `${getMediaKey("movie", tmdbId)}:details${qs}`;
   const res = await cachedMovieRequest(`/movies/${encodeURIComponent(tmdbId)}${qs}`, {
     cacheKey,
+    timeoutMs: options.timeoutMs ?? 25000,
     ...options,
   });
   if (res?.data) {
@@ -321,6 +322,7 @@ export async function fetchTvDetails(
   const cacheKey = `${getMediaKey("tv", tmdbId)}:details${qs}`;
   const res = await cachedMovieRequest(`/tv/${encodeURIComponent(tmdbId)}${qs}`, {
     cacheKey,
+    timeoutMs: options.timeoutMs ?? 25000,
     ...options,
   });
   if (res?.data) {

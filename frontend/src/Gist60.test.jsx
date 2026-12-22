@@ -126,4 +126,141 @@ describe("CineMate Gist 6.0 Page", () => {
     expect(screen.queryByText(/Traceback/i)).toBeNull();
     expect(screen.getByText("Certified Plot Overthinker")).toBeTruthy();
   });
+
+  it("renders accurate 3-signal threshold copy and progress badge when activity is insufficient", async () => {
+    mocks.fetchMyGist.mockResolvedValueOnce({
+      gist: {
+        version: 1,
+        confidence: 0.13,
+        insufficient_activity: true,
+        evidence_snapshot: {
+          watched_count: 2,
+          total_signals: 2,
+          min_signals_required: 3,
+        },
+        gist: {
+          status: "insufficient_activity",
+          progress: { current_signals: 2, required_signals: 3 },
+          headline: "Still in the Opening Credits",
+          verdict_line:
+            "Log at least 3 cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist.",
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <GistPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Still in the Opening Credits")).toBeTruthy();
+    expect(screen.getByTestId("gist-progress-badge").textContent).toContain("2 / 3 signals logged");
+    expect(screen.getByText(/at least 3 cinematic signals/i)).toBeTruthy();
+  });
+
+  it("displays 0/3, 1/3, 2/3 from backend progress and transitions to ready Gist at 3 signals", async () => {
+    for (const count of [0, 1, 2]) {
+      mocks.fetchMyGist.mockResolvedValueOnce({
+        gist: {
+          version: 1,
+          confidence: 0.0,
+          insufficient_activity: true,
+          evidence_snapshot: {
+            watched_count: 9,
+            total_signals: count,
+            min_signals_required: 3,
+          },
+          gist: {
+            status: "insufficient_activity",
+            progress: { current_signals: count, required_signals: 3 },
+            headline: "Still in the Opening Credits",
+            verdict_line:
+              "Log at least 3 cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist.",
+          },
+        },
+      });
+
+      render(
+        <MemoryRouter>
+          <GistPage />
+        </MemoryRouter>
+      );
+
+      expect(await screen.findByText("Still in the Opening Credits")).toBeTruthy();
+      expect(screen.getByTestId("gist-progress-badge").textContent).toContain(
+        `${count} / 3 signals logged`
+      );
+      cleanup();
+    }
+
+    // Transition from 2/3 insufficient to ready Gist at 3 signals on regenerate
+    mocks.fetchMyGist.mockResolvedValueOnce({
+      gist: {
+        version: 1,
+        confidence: 0.13,
+        insufficient_activity: true,
+        evidence_snapshot: { total_signals: 2, min_signals_required: 3 },
+        gist: {
+          status: "insufficient_activity",
+          progress: { current_signals: 2, required_signals: 3 },
+          headline: "Still in the Opening Credits",
+          verdict_line: "Log at least 3 cinematic signals to unlock your Cinematic Gist.",
+        },
+      },
+    });
+    mocks.regenerateMyGist.mockResolvedValueOnce({
+      gist: {
+        version: 2,
+        confidence: 0.2,
+        insufficient_activity: false,
+        evidence_snapshot: { watched_count: 3, total_signals: 3, min_signals_required: 3 },
+        gist: {
+          status: "ready",
+          provider_used: "gemini",
+          provider_status: "success",
+          headline: "Blud Unlocked the Gist",
+          vibe_summary: "Three signals deep and cooking.",
+          narrative: "Lowkenuinely unlocked cleanly.",
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <GistPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId("gist-progress-badge")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate Gist" }));
+
+    expect(await screen.findByText("Blud Unlocked the Gist")).toBeTruthy();
+    expect(screen.queryByTestId("gist-progress-badge")).toBeNull();
+  });
+
+  it("handles missing progress metadata gracefully on GistPage", async () => {
+    mocks.fetchMyGist.mockResolvedValueOnce({
+      gist: {
+        version: 1,
+        confidence: 0.0,
+        insufficient_activity: true,
+        evidence_snapshot: {},
+        gist: {
+          status: "insufficient_activity",
+          headline: "Still in the Opening Credits",
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <GistPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Still in the Opening Credits")).toBeTruthy();
+    expect(screen.getByTestId("gist-progress-badge").textContent).toContain("0 / 3 signals logged");
+    expect(screen.getByText(/at least 3 cinematic signals/i)).toBeTruthy();
+  });
 });

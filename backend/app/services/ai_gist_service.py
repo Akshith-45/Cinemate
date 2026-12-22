@@ -412,6 +412,8 @@ def _insufficient_activity_gist(
     *,
     humour_level: int,
     language: str,
+    total_signals: int = 0,
+    min_signals_required: int = 3,
 ) -> dict[str, Any]:
     return {
         "status": "insufficient_activity",
@@ -423,19 +425,23 @@ def _insufficient_activity_gist(
             "level": humour_level,
             "label": HUMOUR_LEVEL_LABELS.get(humour_level, "Spicy"),
         },
+        "progress": {
+            "current_signals": max(0, int(total_signals)),
+            "required_signals": max(1, int(min_signals_required)),
+        },
         "headline": "Still in the Opening Credits",
-        "vibe_summary": "Watch and rate at least one title so CineMate Gist has real receipts to work with.",
-        "narrative": "Not enough watched history yet. Log a few movies or shows, drop a rating or review, and come back for the full Gist.",
+        "vibe_summary": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) so CineMate Gist has real receipts to work with.",
+        "narrative": f"Not enough cinematic activity yet ({min(total_signals, min_signals_required)}/{min_signals_required} signals logged). Watch, rate, rewatch, like, or review titles and come back for the full Gist.",
         "observations": [],
         "tags": [],
-        "verdict_line": "Watch at least one title to unlock your Cinematic Gist.",
+        "verdict_line": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist.",
         # Compatibility fields
         "title": "Still in the Opening Credits",
-        "allegation": "Watch and rate at least one title so CineMate Gist has real receipts to work with.",
-        "roast": "Not enough watched history yet. Log a few movies or shows, drop a rating or review, and come back for the full Gist.",
+        "allegation": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) so CineMate Gist has real receipts to work with.",
+        "roast": f"Not enough cinematic activity yet ({min(total_signals, min_signals_required)}/{min_signals_required} signals logged). Watch, rate, rewatch, like, or review titles and come back for the full Gist.",
         "allegations": [],
         "obsessions": [],
-        "punchline": "Watch at least one title to unlock your Cinematic Gist.",
+        "punchline": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist.",
     }
 
 
@@ -470,7 +476,12 @@ def generate_gist_from_evidence(
     language = _normalize_gist_language(ctx.get("language"))
 
     if bool(evidence.get("insufficient_activity")) or int(evidence.get("watched_count") or 0) <= 0:
-        return _insufficient_activity_gist(humour_level=humour_level, language=language)
+        return _insufficient_activity_gist(
+            humour_level=humour_level,
+            language=language,
+            total_signals=int(evidence.get("total_signals") or 0),
+            min_signals_required=int(evidence.get("min_signals_required") or 3),
+        )
 
     if provider_fn is not None:
         raw = provider_fn(evidence, ctx)

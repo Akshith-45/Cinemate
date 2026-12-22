@@ -318,4 +318,72 @@ describe("CineMate Profile & Reviews Experience", () => {
     expect(screen.getByText("Director: Christopher Nolan (3x)")).toBeTruthy();
     expect(screen.getByText(/Still checking if the top stopped spinning/i)).toBeTruthy();
   });
+
+  it("displays backend-provided Gist progress and handles missing progress gracefully on ProfilePage", async () => {
+    for (const includeProgress of [true, false]) {
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input.url;
+        if (url.includes("/api/auth/me")) {
+          return jsonResponse({
+            success: true,
+            data: { user: { id: "user-a", username: "usera", display_name: "User A", role: "user" } },
+          });
+        }
+        if (url.includes("/api/users/user-a/profile-gist")) {
+          return jsonResponse({
+            success: true,
+            data: {
+              gist: {
+                version: 1,
+                confidence: 0.0,
+                insufficient_activity: true,
+                gist: {
+                  status: "insufficient_activity",
+                  ...(includeProgress ? { progress: { current_signals: 1, required_signals: 3 } } : {}),
+                  headline: "Still in the Opening Credits",
+                  verdict_line:
+                    "Log at least 3 cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist.",
+                },
+              },
+            },
+          });
+        }
+        if (url.includes("/api/users/profile")) {
+          return jsonResponse({
+            success: true,
+            data: {
+              user: { id: "user-a", username: "usera", display_name: "User A" },
+              stats: { watched_count: 8, watchlist_count: 0, reviews_count: 0, followers_count: 0, following_count: 0 },
+            },
+          });
+        }
+        if (url.includes("/api/users/user-a/reviews")) {
+          return jsonResponse({ success: true, data: { items: [], total: 0, has_next: false } });
+        }
+        return jsonResponse({ success: true, data: {} });
+      });
+
+      render(
+        <AuthProvider>
+          <MemoryRouter initialEntries={["/profile?tab=gist"]}>
+            <Routes>
+              <Route path="/profile" element={<ProfilePage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      );
+
+      const gistTab = await screen.findByTestId("profile-gist-tab");
+      expect(gistTab).toBeTruthy();
+      expect(await screen.findByText("Still in the Opening Credits")).toBeTruthy();
+      expect(screen.getByText(/at least 3 cinematic signals/i)).toBeTruthy();
+      if (includeProgress) {
+        expect(screen.getByText("1 / 3 signals logged")).toBeTruthy();
+      } else {
+        expect(screen.queryByText(/signals logged/i)).toBeNull();
+      }
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
 });
