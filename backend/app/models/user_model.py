@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from pymongo import ASCENDING, IndexModel
+from app.config import BaseConfig
 from pymongo.database import Database
 
 from app.utils.db_indexes import ensure_indexes_once
@@ -101,7 +102,7 @@ def build_new_user_document(
         "auth_provider": "google",
         "privacy_settings": dict(DEFAULT_PRIVACY_SETTINGS),
         "preferred_language": "en",
-        "preferred_country": "US",
+        "preferred_country": BaseConfig.DEFAULT_COUNTRY_CODE,
         "onboarding_completed": False,
     }
 
@@ -135,7 +136,7 @@ def build_new_password_user_document(
         "role": safe_role,
         "privacy_settings": dict(DEFAULT_PRIVACY_SETTINGS),
         "preferred_language": "en",
-        "preferred_country": "US",
+        "preferred_country": BaseConfig.DEFAULT_COUNTRY_CODE,
         "onboarding_completed": True,
     }
 
@@ -198,5 +199,5 @@ def serialize_user(
         "has_password": bool(doc.get("password_hash")),
         "privacy_settings": privacy,
         "preferred_language": doc.get("preferred_language", "en"),
-        "preferred_country": doc.get("preferred_country", "US"),
+        "preferred_country": doc.get("preferred_country") or BaseConfig.DEFAULT_COUNTRY_CODE,
     }

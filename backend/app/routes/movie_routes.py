@@ -118,16 +118,17 @@ def search_movies_route():
 @optional_auth
 @_movies_rate_limit()
 def intelligent_search_movies_route():
-    """GET /api/movies/search/intelligent - Franchise-aware and intent-aware movie search."""
-    _validate_query_params({"query", "page", "year", "language", "region"})
+    """GET /api/movies/search/intelligent - Franchise-aware and intent-aware movie/TV search."""
+    _validate_query_params({"query", "page", "year", "language", "region", "media_type"})
     data = search_intelligence_service.intelligent_search_movies(
         query=request.args.get("query"),
         page=request.args.get("page"),
         year=request.args.get("year"),
         language=_resolve_language(),
         region=_resolve_region(),
+        media_type=request.args.get("media_type", "movie"),
     )
-    return success_response(data=data, message="Intelligent movie search results retrieved.")
+    return success_response(data=data, message="Intelligent search results retrieved.")
 
 
 @movie_bp.get("/search/tv")

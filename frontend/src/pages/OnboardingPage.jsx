@@ -4,6 +4,7 @@ import { fetchPreferences } from "../api/preferenceApi";
 import { checkUsernameAvailability, updateOwnProfile } from "../api/userApi";
 import PreferenceEditor from "../components/PreferenceEditor";
 import { useAuth } from "../context/AuthContext";
+import { resolvePreferredCountry } from "../utils/regionConfig";
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 
@@ -14,7 +15,7 @@ export default function OnboardingPage() {
   const [username, setUsername] = useState(user?.username || "");
   const [displayName, setDisplayName] = useState(user?.display_name || "");
   const [preferredLanguage, setPreferredLanguage] = useState(user?.preferred_language || "en");
-  const [preferredCountry, setPreferredCountry] = useState(user?.preferred_country || "US");
+  const [preferredCountry, setPreferredCountry] = useState(resolvePreferredCountry(user));
 
   const [step, setStep] = useState(user?.onboarding_completed ? 2 : 1);
   const [availability, setAvailability] = useState({ status: "idle", message: "" });

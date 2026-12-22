@@ -53,6 +53,18 @@ def run_cache_cleanup() -> dict[str, Any]:
     }
 
 
+def run_spotlight_prewarm(*, region: str = "IN") -> dict[str, Any]:
+    """Pre-warm the theatrical spotlight cache idempotently (no-op when cache is warm)."""
+    from app.services import recommendation_service
+
+    res = recommendation_service.get_theatrical_spotlight(region=region, use_cache=True)
+    return {
+        "region": region,
+        "candidates_count": len(res.get("candidates") or []),
+        "now_showing": bool(res.get("now_showing")),
+    }
+
+
 def process_next_job() -> dict[str, Any] | None:
     """Claim and execute one pending background job with retry & failure handling."""
     job = claim_next_job()
@@ -74,6 +86,8 @@ def process_next_job() -> dict[str, Any] | None:
             uid = payload.get("user_id")
             gdoc = ai_gist_service.get_or_generate_gist(uid, force_regenerate=True)
             res = {"user_id": str(uid), "version": gdoc.get("version", 1)}
+        elif jtype == "spotlight_prewarm":
+            res = run_spotlight_prewarm(region=str(payload.get("region") or "IN"))
         else:
             raise ValueError(f"Unsupported job_type: {jtype}")
         return complete_job(job_id, result=res)
@@ -90,6 +104,7 @@ def run_maintenance_jobs() -> dict[str, Any]:
     recovered = recover_stale_running_jobs()
     enqueue_job(job_type="expired_quiz_cleanup", idempotency_key="maint:expired_quiz_cleanup")
     enqueue_job(job_type="cache_cleanup", idempotency_key="maint:cache_cleanup")
+    enqueue_job(job_type="spotlight_prewarm", idempotency_key="maint:spotlight_prewarm")
 
     processed = []
     for _ in range(10):

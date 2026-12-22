@@ -8,6 +8,8 @@ import {
 } from "../api/requestCache";
 import DatePill from "./DatePill";
 
+const TODAY_ISO = new Date().toISOString().slice(0, 10);
+
 function hasDisplayMetadata(item) {
   return Boolean(item && (item.title || item.name));
 }
@@ -63,8 +65,7 @@ function MovieCard({ movie, tmdbId, mediaType = "movie" }) {
   const posterUrl = getTmdbImageUrl(item.poster_path, "w342");
   const title = item.title || item.name || "Untitled";
   const rawDate = item.release_date || item.first_air_date || "";
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const isUpcoming = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate > todayIso;
+  const isUpcoming = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate > TODAY_ISO;
   const cinemateCount = Number(item.cinemate_rating_count || 0);
   const rawCinemateAvg = item.cinemate_rating_avg ?? item.cinemate_average_rating;
   const voteAvg =
@@ -82,7 +83,10 @@ function MovieCard({ movie, tmdbId, mediaType = "movie" }) {
             src={posterUrl}
             alt={title}
             className="movie-poster"
+            width="342"
+            height="513"
             loading="lazy"
+            decoding="async"
           />
         ) : (
           <div className="movie-poster-fallback" aria-hidden="true">

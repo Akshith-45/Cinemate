@@ -3,12 +3,14 @@ import { Link } from "react-router-dom";
 import { useOptionalAuth } from "../context/AuthContext";
 import {
   discoverMovies,
+  discoverTv,
   fetchCuratedCatalog,
   fetchMovieGenres,
   fetchNowPlayingMovies,
   fetchPopularMovies,
   fetchTheatricalSpotlight,
   fetchTrending,
+  fetchTvGenres,
   fetchUpcomingMovies,
   getTmdbImageUrl,
   searchIntelligentMovies,
@@ -25,10 +27,25 @@ const SORT_OPTIONS = [
   { value: "title.asc", label: "Title (A–Z)" },
 ];
 
+const MEDIA_MODES = [
+  { value: "all", label: "All" },
+  { value: "movie", label: "Movies" },
+  { value: "tv", label: "TV Shows" },
+];
+
 const INITIAL_LIST_STATE = { loading: true, items: [], error: "", page: 1, totalPages: 1 };
+
+function isFutureReleaseDate(rawDate) {
+  if (typeof rawDate !== "string") return false;
+  const trimmed = rawDate.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return trimmed > todayIso;
+}
 
 export default function DiscoverPage() {
   const { isAuthenticated } = useOptionalAuth();
+  const [mediaType, setMediaType] = useState("all");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
 
@@ -84,10 +101,27 @@ export default function DiscoverPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchMovieGenres({}, { signal: controller.signal })
-      .then((res) => {
+    setGenresError("");
+    const loadGenres =
+      mediaType === "tv"
+        ? fetchTvGenres({}, { signal: controller.signal }).then((res) => res.data?.genres || [])
+        : mediaType === "movie"
+          ? fetchMovieGenres({}, { signal: controller.signal }).then((res) => res.data?.genres || [])
+          : Promise.all([
+              fetchMovieGenres({}, { signal: controller.signal }).then((res) => res.data?.genres || []),
+              fetchTvGenres({}, { signal: controller.signal }).then((res) => res.data?.genres || []),
+            ]).then(([mv, tv]) => {
+              const byId = new Map();
+              for (const g of [...mv, ...tv]) {
+                if (g?.id && !byId.has(g.id)) byId.set(g.id, g);
+              }
+              return Array.from(byId.values());
+            });
+
+    loadGenres
+      .then((list) => {
         if (!controller.signal.aborted) {
-          setGenres(res.data?.genres || []);
+          setGenres(list);
         }
       })
       .catch((err) => {
@@ -98,14 +132,14 @@ export default function DiscoverPage() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [mediaType]);
 
   const loadTrending = useCallback(
     async ({ forceRefresh = false } = {}) => {
       setTrending((prev) => ({ ...prev, loading: true, error: "" }));
       try {
         const res = await fetchTrending(
-          { media_type: "movie", time_window: trendingWindow, page: 1 },
+          { media_type: mediaType, time_window: trendingWindow, page: 1 },
           { forceRefresh }
         );
         setTrending({
@@ -124,17 +158,21 @@ export default function DiscoverPage() {
         }));
       }
     },
-    [trendingWindow]
+    [mediaType, trendingWindow]
   );
 
   const loadStaticSection = useCallback(
-    async (fetcher, setter, fallbackMsg, { forceRefresh = false } = {}) => {
+    async (fetcher, setter, fallbackMsg, { forceRefresh = false, filterUpcoming = false } = {}) => {
       setter((prev) => ({ ...prev, loading: true, error: "" }));
       try {
         const res = await fetcher({ page: 1 }, { forceRefresh });
+        const rawItems = res.data?.results || [];
+        const items = filterUpcoming
+          ? rawItems.filter((item) => isFutureReleaseDate(item?.release_date))
+          : rawItems;
         setter({
           loading: false,
-          items: res.data?.results || [],
+          items,
           error: "",
           page: res.data?.page || 1,
           totalPages: res.data?.total_pages || 1,
@@ -156,11 +194,15 @@ export default function DiscoverPage() {
   }, [loadTrending]);
 
   useEffect(() => {
+    let active = true;
     loadStaticSection(fetchPopularMovies, setPopular, "Failed to load popular movies.");
     loadStaticSection(fetchNowPlayingMovies, setNowPlaying, "Failed to load now playing movies.");
-    loadStaticSection(fetchUpcomingMovies, setUpcoming, "Failed to load upcoming movies.");
+    loadStaticSection(fetchUpcomingMovies, setUpcoming, "Failed to load upcoming movies.", {
+      filterUpcoming: true,
+    });
     fetchCuratedCatalog()
       .then((res) => {
+        if (!active) return;
         const d = res?.data || {};
         setCurated({
           editor_picks: d.editor_picks || [],
@@ -168,6 +210,9 @@ export default function DiscoverPage() {
         });
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [loadStaticSection]);
 
   const validDebouncedYear =
@@ -191,6 +236,7 @@ export default function DiscoverPage() {
         query: debouncedQuery,
         page: searchPage,
         year: validDebouncedYear || undefined,
+        media_type: mediaType,
       },
       { signal: controller.signal }
     )
@@ -217,7 +263,7 @@ export default function DiscoverPage() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, searchPage, validDebouncedYear]);
+  }, [debouncedQuery, searchPage, validDebouncedYear, mediaType]);
 
   useEffect(() => {
     if (debouncedQuery || !hasActiveFilters) {
@@ -228,24 +274,80 @@ export default function DiscoverPage() {
     const controller = new AbortController();
     setDiscoverState((prev) => ({ ...prev, loading: true, error: "" }));
 
-    discoverMovies(
-      {
-        page: discoverPage,
-        sort_by: sortBy,
-        year: validDebouncedYear || undefined,
-        genre_ids: selectedGenre || undefined,
-        vote_average_gte: minRating || undefined,
-      },
-      { signal: controller.signal }
-    )
-      .then((res) => {
+    const runDiscover =
+      mediaType === "tv"
+        ? discoverTv(
+            {
+              page: discoverPage,
+              sort_by: sortBy,
+              year: validDebouncedYear || undefined,
+              genre_ids: selectedGenre || undefined,
+              vote_average_gte: minRating || undefined,
+            },
+            { signal: controller.signal }
+          ).then((res) => ({
+            items: (res.data?.results || []).map((item) => ({ ...item, media_type: "tv" })),
+            page: res.data?.page || 1,
+            totalPages: Math.min(res.data?.total_pages || 1, 500),
+          }))
+        : mediaType === "movie"
+          ? discoverMovies(
+              {
+                page: discoverPage,
+                sort_by: sortBy,
+                year: validDebouncedYear || undefined,
+                genre_ids: selectedGenre || undefined,
+                vote_average_gte: minRating || undefined,
+              },
+              { signal: controller.signal }
+            ).then((res) => ({
+              items: (res.data?.results || []).map((item) => ({ ...item, media_type: "movie" })),
+              page: res.data?.page || 1,
+              totalPages: Math.min(res.data?.total_pages || 1, 500),
+            }))
+          : Promise.all([
+              discoverMovies(
+                {
+                  page: discoverPage,
+                  sort_by: sortBy,
+                  year: validDebouncedYear || undefined,
+                  genre_ids: selectedGenre || undefined,
+                  vote_average_gte: minRating || undefined,
+                },
+                { signal: controller.signal }
+              ),
+              discoverTv(
+                {
+                  page: discoverPage,
+                  sort_by: sortBy === "primary_release_date.desc" ? "first_air_date.desc" : sortBy === "revenue.desc" ? "popularity.desc" : sortBy === "title.asc" ? "name.asc" : sortBy,
+                  year: validDebouncedYear || undefined,
+                  genre_ids: selectedGenre || undefined,
+                  vote_average_gte: minRating || undefined,
+                },
+                { signal: controller.signal }
+              ).catch(() => ({ data: { results: [], page: 1, total_pages: 1 } })),
+            ]).then(([mvRes, tvRes]) => {
+              const mvItems = (mvRes.data?.results || []).map((item) => ({ ...item, media_type: "movie" }));
+              const tvItems = (tvRes.data?.results || []).map((item) => ({ ...item, media_type: "tv" }));
+              const merged = [...mvItems, ...tvItems].sort(
+                (a, b) => Number(b.popularity || 0) - Number(a.popularity || 0)
+              );
+              return {
+                items: merged.slice(0, 20),
+                page: mvRes.data?.page || 1,
+                totalPages: Math.min(Math.max(mvRes.data?.total_pages || 1, tvRes.data?.total_pages || 1), 500),
+              };
+            });
+
+    runDiscover
+      .then((payload) => {
         if (controller.signal.aborted) return;
         setDiscoverState({
           loading: false,
-          items: res.data?.results || [],
+          items: payload.items,
           error: "",
-          page: res.data?.page || 1,
-          totalPages: Math.min(res.data?.total_pages || 1, 500),
+          page: payload.page,
+          totalPages: payload.totalPages,
         });
       })
       .catch((err) => {
@@ -258,12 +360,12 @@ export default function DiscoverPage() {
             err.errors?.genre_ids ||
             err.errors?.sort_by ||
             err.message ||
-            "Failed to filter movies.",
+            "Failed to filter titles.",
         }));
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, hasActiveFilters, discoverPage, sortBy, validDebouncedYear, selectedGenre, minRating]);
+  }, [debouncedQuery, hasActiveFilters, discoverPage, sortBy, validDebouncedYear, selectedGenre, minRating, mediaType]);
 
   function handleResetFilters() {
     setSearchInput("");
@@ -432,16 +534,36 @@ export default function DiscoverPage() {
       <section className="card stack">
         <div className="page-header">
           <div>
-            <h1>Discover Movies</h1>
+            <h1>Discover Movies &amp; TV</h1>
             <p className="muted">
               Explore trending, popular, upcoming, and theatre releases powered by TMDB.
             </p>
           </div>
-          {(debouncedQuery || hasActiveFilters) && (
-            <button type="button" className="button button-secondary" onClick={handleResetFilters}>
-              Clear All
-            </button>
-          )}
+          <div className="row-actions">
+            <div className="segmented-control" role="group" aria-label="Discover media type">
+              {MEDIA_MODES.map((mode) => (
+                <button
+                  key={mode.value}
+                  type="button"
+                  className={`chip ${mediaType === mode.value ? "chip-active" : ""}`}
+                  aria-pressed={mediaType === mode.value}
+                  onClick={() => {
+                    setMediaType(mode.value);
+                    setSelectedGenre("");
+                    setSearchPage(1);
+                    setDiscoverPage(1);
+                  }}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+            {(debouncedQuery || hasActiveFilters) && (
+              <button type="button" className="button button-secondary" onClick={handleResetFilters}>
+                Clear All
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="filters-grid">
@@ -451,9 +573,21 @@ export default function DiscoverPage() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search movies by title..."
+              placeholder={
+                mediaType === "tv"
+                  ? "Search TV shows by title..."
+                  : mediaType === "movie"
+                    ? "Search movies by title..."
+                    : "Search movies and TV shows..."
+              }
               maxLength={100}
-              aria-label="Search movies by title"
+              aria-label={
+                mediaType === "tv"
+                  ? "Search TV shows by title"
+                  : mediaType === "movie"
+                    ? "Search movies by title"
+                    : "Search movies and TV shows"
+              }
             />
           </label>
 
@@ -582,7 +716,13 @@ export default function DiscoverPage() {
             movies={searchState.items}
             loading={searchState.loading}
             error={searchState.error}
-            emptyMessage={`No movies matched "${debouncedQuery}".`}
+            emptyMessage={
+              mediaType === "tv"
+                ? `No TV shows matched "${debouncedQuery}".`
+                : mediaType === "movie"
+                  ? `No movies matched "${debouncedQuery}".`
+                  : `No titles matched "${debouncedQuery}".`
+            }
             maxItems={20}
             layout="grid"
           />
@@ -615,11 +755,29 @@ export default function DiscoverPage() {
       {!debouncedQuery && hasActiveFilters && (
         <div className="stack-sm">
           <MovieSection
-            title={activeGenreName ? `${activeGenreName} Movies` : "Filtered Movies"}
+            title={
+              activeGenreName
+                ? mediaType === "tv"
+                  ? `${activeGenreName} TV Shows`
+                  : mediaType === "movie"
+                    ? `${activeGenreName} Movies`
+                    : `${activeGenreName} Movies & TV`
+                : mediaType === "tv"
+                  ? "Filtered TV Shows"
+                  : mediaType === "movie"
+                    ? "Filtered Movies"
+                    : "Filtered Titles"
+            }
             movies={discoverState.items}
             loading={discoverState.loading}
             error={discoverState.error}
-            emptyMessage="No movies matched the selected filters."
+            emptyMessage={
+              mediaType === "tv"
+                ? "No TV shows matched the selected filters."
+                : mediaType === "movie"
+                  ? "No movies matched the selected filters."
+                  : "No titles matched the selected filters."
+            }
             maxItems={20}
             layout="grid"
           />
@@ -654,7 +812,13 @@ export default function DiscoverPage() {
           {isAuthenticated && <PersonalisedForYou />}
 
           <MovieSection
-            title="Trending Movies"
+            title={
+              mediaType === "tv"
+                ? "Trending TV Shows"
+                : mediaType === "movie"
+                  ? "Trending Movies"
+                  : "Trending Now"
+            }
             movies={trending.items}
             loading={trending.loading}
             error={trending.error}

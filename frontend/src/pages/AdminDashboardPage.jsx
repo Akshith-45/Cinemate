@@ -22,9 +22,11 @@ import {
   updateAdminFeaturedCatalog,
   updateAdminSettings,
   updateAdminUserRole,
+  uploadAdminOpeningSound,
 } from "../api/adminApi";
 import { useAuth } from "../context/AuthContext";
 import { formatLongDate, formatNumericDate } from "../utils/dateFormat";
+import { OPENING_SOUND_PRESETS, playOpeningSound } from "../utils/openingSound";
 
 const ADMIN_TABS = [
   { key: "overview", label: "Overview" },
@@ -64,7 +66,16 @@ export default function AdminDashboardPage() {
 
   // AI & Settings state
   const [aiStatus, setAiStatus] = useState(null);
-  const [sysSettings, setSysSettings] = useState({ registration_enabled: true, maintenance_mode: false });
+  const [sysSettings, setSysSettings] = useState({
+    registration_enabled: true,
+    maintenance_mode: false,
+    opening_sound_enabled: false,
+    opening_sound_preset: "cinematic_chime",
+    opening_sound_custom_url: "",
+    opening_sound_custom_name: "",
+    supported_sound_presets: [],
+  });
+  const [soundUploading, setSoundUploading] = useState(false);
   const [batchTmdbId, setBatchTmdbId] = useState("");
   const [batchTitle, setBatchTitle] = useState("");
 
@@ -318,6 +329,45 @@ export default function AdminDashboardPage() {
       setActionMsg("System setting updated.");
     } catch (err) {
       setError(err?.message || "Unable to update system setting.");
+    }
+  }
+
+  async function handleUpdateOpeningSound(patch) {
+    try {
+      setError("");
+      const res = await updateAdminSettings(patch);
+      if (res?.settings) setSysSettings(res.settings);
+      setActionMsg("Opening sound settings updated.");
+    } catch (err) {
+      setError(err?.message || "Unable to update opening sound settings.");
+    }
+  }
+
+  async function handleUploadOpeningSound(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setSoundUploading(true);
+    setError("");
+    try {
+      const res = await uploadAdminOpeningSound(file);
+      if (res?.settings) setSysSettings(res.settings);
+      setActionMsg(`Uploaded custom opening sound: ${file.name}`);
+    } catch (err) {
+      setError(err?.message || "Unable to upload opening sound.");
+    } finally {
+      setSoundUploading(false);
+      event.target.value = "";
+    }
+  }
+
+  async function handlePreviewOpeningSound() {
+    setError("");
+    const result = await playOpeningSound({
+      preset: sysSettings.opening_sound_preset || "cinematic_chime",
+      custom_audio_url: sysSettings.opening_sound_custom_url || "",
+    });
+    if (!result?.played) {
+      setActionMsg("Preview triggered (browser audio context unavailable or blocked).");
     }
   }
 
@@ -1236,6 +1286,88 @@ export default function AdminDashboardPage() {
             >
               Maintenance Mode: {sysSettings.maintenance_mode ? "On" : "Off"}
             </button>
+          </div>
+
+          <div className="card stack-xs">
+            <h3 className="card-title">Application Opening Sound</h3>
+            <p className="muted">
+              Configure the optional opening sound played once per user session when CineMate loads.
+            </p>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => handleToggleSetting("opening_sound_enabled")}
+              >
+                Opening Sound: {sysSettings.opening_sound_enabled ? "Enabled" : "Disabled"}
+              </button>
+
+              <label className="field" style={{ minWidth: "200px" }}>
+                <span>Sound Preset</span>
+                <select
+                  aria-label="Opening Sound Preset"
+                  value={sysSettings.opening_sound_preset || "cinematic_chime"}
+                  onChange={(e) =>
+                    setSysSettings((prev) => ({
+                      ...prev,
+                      opening_sound_preset: e.target.value,
+                    }))
+                  }
+                >
+                  {(sysSettings.supported_sound_presets?.length
+                    ? sysSettings.supported_sound_presets
+                    : OPENING_SOUND_PRESETS
+                  ).map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={handlePreviewOpeningSound}
+              >
+                Preview Sound
+              </button>
+
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  handleUpdateOpeningSound({
+                    opening_sound_enabled: Boolean(sysSettings.opening_sound_enabled),
+                    opening_sound_preset: sysSettings.opening_sound_preset || "cinematic_chime",
+                  })
+                }
+              >
+                Save Sound Settings
+              </button>
+            </div>
+
+            <div className="row-actions">
+              <label className="field">
+                <span>Upload Custom Audio (.mp3, .wav, .ogg, max 256 KB)</span>
+                <input
+                  type="file"
+                  accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg"
+                  aria-label="Upload Custom Opening Sound"
+                  disabled={soundUploading}
+                  onChange={handleUploadOpeningSound}
+                />
+              </label>
+              {sysSettings.opening_sound_custom_url && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => handleUpdateOpeningSound({ opening_sound_custom_url: "" })}
+                >
+                  Clear Custom Audio ({sysSettings.opening_sound_custom_name || "Custom"})
+                </button>
+              )}
+            </div>
           </div>
         </section>
       )}

@@ -13,6 +13,7 @@ import requests
 from flask import current_app
 
 from app.models.movie_cache_model import get_cached_response, upsert_cache_entry
+from app.utils.release_eligibility import filter_upcoming_items
 from app.utils.errors import (
     AppError,
     ConfigurationError,
@@ -590,19 +591,37 @@ def get_popular_movies(
     return _fetch_tmdb("/movie/popular", params=params)
 
 
+def get_popular_tv(
+    *,
+    page: Any = 1,
+    language: str = "en-US",
+) -> dict[str, Any]:
+    """Fetch currently popular TV shows from TMDB."""
+    validated_page = validate_pagination_page(page)
+    validated_lang = validate_language_code(language, field_name="language")
+    return _fetch_tmdb(
+        "/tv/popular",
+        params={"page": validated_page, "language": validated_lang},
+    )
+
+
 def get_upcoming_movies(
     *,
     page: Any = 1,
     language: str = "en-US",
     region: str | None = None,
 ) -> dict[str, Any]:
-    """Fetch upcoming movie releases from TMDB."""
+    """Fetch upcoming movie releases from TMDB, excluding already-released titles."""
     validated_page = validate_pagination_page(page)
     validated_lang = validate_language_code(language, field_name="language")
     params: dict[str, Any] = {"page": validated_page, "language": validated_lang}
     if region is not None:
         params["region"] = validate_country_code(region, field_name="region")
-    return _fetch_tmdb("/movie/upcoming", params=params)
+    payload = _fetch_tmdb("/movie/upcoming", params=params)
+    if not isinstance(payload, dict):
+        return payload
+    filtered = filter_upcoming_items(payload.get("results"))
+    return {**payload, "results": filtered}
 
 
 def get_now_playing_movies(

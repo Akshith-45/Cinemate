@@ -123,6 +123,16 @@ export function updateAdminSettings(payload) {
   return apiRequest("/admin/settings", { method: "PATCH", body: payload }).then(unwrap);
 }
 
+export function uploadAdminOpeningSound(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiRequest("/admin/settings/opening-sound/upload", {
+    method: "POST",
+    body: formData,
+    timeoutMs: 20000,
+  }).then(unwrap);
+}
+
 export function fetchAdminAuditLogs({ action = "", page = 1, limit = 25 } = {}, options = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (action) params.set("action", action);

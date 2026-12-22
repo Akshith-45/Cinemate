@@ -151,10 +151,17 @@ class BaseConfig:
     TMDB_RETRY_BACKOFF_SECONDS: float = float(os.getenv("TMDB_RETRY_BACKOFF_SECONDS", "0.25"))
     TMDB_RETRY_MAX_WAIT_SECONDS: float = float(os.getenv("TMDB_RETRY_MAX_WAIT_SECONDS", "2.0"))
     TMDB_DEFAULT_LANGUAGE: str = os.getenv("TMDB_DEFAULT_LANGUAGE", "en-US") or "en-US"
-    TMDB_DEFAULT_REGION: str = os.getenv("TMDB_DEFAULT_REGION", "US") or "US"
+    DEFAULT_COUNTRY_CODE: str = (
+        os.getenv("DEFAULT_COUNTRY_CODE")
+        or os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY", "IN")
+        or "IN"
+    ).strip().upper() or "IN"
+    TMDB_DEFAULT_REGION: str = (
+        os.getenv("TMDB_DEFAULT_REGION") or DEFAULT_COUNTRY_CODE
+    ).strip().upper() or "IN"
     WATCH_PROVIDERS_DEFAULT_COUNTRY: str = (
-        os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY", "IN") or "IN"
-    ).upper()
+        os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY") or DEFAULT_COUNTRY_CODE
+    ).strip().upper() or "IN"
     WATCHMODE_API_KEY: str = os.getenv("WATCHMODE_API_KEY", "")
     INTEGRATION_ENCRYPTION_KEY: str = os.getenv("INTEGRATION_ENCRYPTION_KEY", "")
     WATCHMODE_BASE_URL: str = (
@@ -267,10 +274,21 @@ class BaseConfig:
             "TMDB_RETRY_BACKOFF_SECONDS": float(os.getenv("TMDB_RETRY_BACKOFF_SECONDS", "0.25")),
             "TMDB_RETRY_MAX_WAIT_SECONDS": float(os.getenv("TMDB_RETRY_MAX_WAIT_SECONDS", "2.0")),
             "TMDB_DEFAULT_LANGUAGE": os.getenv("TMDB_DEFAULT_LANGUAGE", "en-US") or "en-US",
-            "TMDB_DEFAULT_REGION": os.getenv("TMDB_DEFAULT_REGION", "US") or "US",
+            "DEFAULT_COUNTRY_CODE": (
+                os.getenv("DEFAULT_COUNTRY_CODE")
+                or os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY", "IN")
+                or "IN"
+            ).strip().upper() or "IN",
+            "TMDB_DEFAULT_REGION": (
+                os.getenv("TMDB_DEFAULT_REGION")
+                or os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY", "IN")
+                or "IN"
+            ).strip().upper() or "IN",
             "WATCH_PROVIDERS_DEFAULT_COUNTRY": (
-                os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY", "IN") or "IN"
-            ).upper(),
+                os.getenv("WATCH_PROVIDERS_DEFAULT_COUNTRY")
+                or os.getenv("DEFAULT_COUNTRY_CODE", "IN")
+                or "IN"
+            ).strip().upper() or "IN",
             "WATCHMODE_API_KEY": os.getenv("WATCHMODE_API_KEY", ""),
             "WATCHMODE_BASE_URL": (
                 os.getenv("WATCHMODE_BASE_URL", "https://api.watchmode.com/v1")

@@ -18,6 +18,7 @@ export default function MovieActivityControls({
   isUpcoming = false,
   releaseDateLabel = "",
   onOpenAddToCollection = null,
+  onOpenShare = null,
 }) {
   const { isAuthenticated } = useOptionalAuth();
   const [activity, setActivity] = useState(null);
@@ -173,6 +174,16 @@ export default function MovieActivityControls({
             onClick={onOpenAddToCollection}
           >
             + Collection
+          </button>
+        )}
+
+        {onOpenShare && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={onOpenShare}
+          >
+            Share
           </button>
         )}
       </div>

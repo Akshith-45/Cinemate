@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { fetchUnreadNotificationCount } from "../api/notificationApi";
 import { useAuth } from "../context/AuthContext";
+import OpeningSoundController from "./OpeningSoundController";
 
 function isPathActive(pathname, match) {
   if (match === "/") {
@@ -93,6 +94,7 @@ export default function Layout() {
       ? [
           { to: "/feed", label: "Feed", match: "/feed" },
           { to: "/friends", label: "Find Friends", match: "/friends" },
+          { to: "/messages", label: "Messages", match: "/messages" },
           { to: "/gist", label: "My Gist", match: "/gist" },
           { to: "/wrapped", label: "Wrapped", match: "/wrapped" },
           { to: "/achievements", label: "Achievements", match: "/achievements" },
@@ -236,6 +238,7 @@ export default function Layout() {
       <footer className="app-footer container">
         <span>CineMate &middot; Movie Discovery, Authentication &amp; Security</span>
         <span className="cm-footer-links">
+          <OpeningSoundController />
           <Link to="/status" className="cm-footer-link">System Status</Link>
         </span>
       </footer>

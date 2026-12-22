@@ -325,3 +325,118 @@ def test_theatrical_spotlight_excludes_unreleased_ott_only_and_expired_runs(db_a
         assert ids == [1003596, 1170608]
         assert res["now_showing"] is True
         assert res["spotlight"]["id"] in {1003596, 1170608}
+
+
+def test_theatrical_spotlight_concurrent_partial_failure_and_cache_lock(db_app, monkeypatch):
+    import threading
+    import time
+    from app.services import job_service
+    from app.utils.errors import AppError
+
+    today = datetime.now(timezone.utc).date()
+    recent = (today - timedelta(days=2)).isoformat()
+
+    np_calls = 0
+    detail_calls = []
+    active_details = 0
+    max_active_details = 0
+    detail_lock = threading.Lock()
+
+    def counting_np(**kw):
+        nonlocal np_calls
+        np_calls += 1
+        return {
+            "results": [
+                {
+                    "id": 2001,
+                    "title": "Blockbuster One",
+                    "overview": "First film.",
+                    "backdrop_path": "/b1.jpg",
+                    "release_date": recent,
+                    "popularity": 900.0,
+                    "genre_ids": [28],
+                },
+                {
+                    "id": 2002,
+                    "title": "Failing Detail Film",
+                    "overview": "Detail call fails.",
+                    "backdrop_path": "/b2.jpg",
+                    "release_date": recent,
+                    "popularity": 800.0,
+                    "genre_ids": [28],
+                },
+                {
+                    "id": 2003,
+                    "title": "Blockbuster Three",
+                    "overview": "Third film.",
+                    "backdrop_path": "/b3.jpg",
+                    "release_date": recent,
+                    "popularity": 700.0,
+                    "genre_ids": [878],
+                },
+            ]
+        }
+
+    monkeypatch.setattr("app.services.tmdb_service.get_now_playing_movies", counting_np)
+    monkeypatch.setattr(
+        "app.services.tmdb_service.get_trending",
+        lambda **kw: {"results": [{"id": 2001}, {"id": 2003}]},
+    )
+
+    def concurrent_details(mid, **kw):
+        nonlocal active_details, max_active_details
+        mid = int(mid)
+        with detail_lock:
+            active_details += 1
+            max_active_details = max(max_active_details, active_details)
+            detail_calls.append(mid)
+        try:
+            time.sleep(0.05)
+            if mid == 2002:
+                raise AppError("Simulated TMDB timeout for 2002", status_code=504)
+            return {
+                "id": mid,
+                "status": "Released",
+                "belongs_to_collection": {"id": mid},
+                "budget": 100_000_000,
+                "genres": [{"id": 28, "name": "Action"}],
+                "release_dates": {
+                    "results": [{"iso_3166_1": "IN", "release_dates": [{"type": 3, "release_date": recent}]}]
+                },
+            }
+        finally:
+            with detail_lock:
+                active_details -= 1
+
+    monkeypatch.setattr("app.services.tmdb_service.get_movie_details", concurrent_details)
+
+    with db_app.app_context():
+        # Concurrent calls with use_cache=True should deduplicate TMDB fetches via per-key lock + app_cache
+        results = []
+        errors = []
+
+        def worker():
+            try:
+                with db_app.app_context():
+                    results.append(recommendation_service.get_theatrical_spotlight(region="IN", use_cache=True))
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        assert not errors
+        assert len(results) == 3
+        assert np_calls == 1
+        assert max_active_details >= 2
+        # 2001 (rank 0, pop 900) > 2003 (rank 1, pop 700) > 2002 (partial fallback without detail boost)
+        assert [c["id"] for c in results[0]["candidates"]] == [2001, 2003, 2002]
+        assert results[0]["candidates"] == results[1]["candidates"] == results[2]["candidates"]
+
+        # Maintenance job pre-warm runs idempotently without duplicate TMDB bursts
+        maint = job_service.run_maintenance_jobs()
+        assert np_calls == 1
+        assert any(j.get("job_type") == "spotlight_prewarm" for j in maint.get("processed") or [])

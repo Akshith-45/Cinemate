@@ -106,10 +106,10 @@ def test_optional_auth_applies_user_language_and_country_preferences(db_app, db_
 
     monkeypatch.setattr("app.services.tmdb_service.requests.get", fake_get)
 
-    # Visitor uses defaults (en-US / US)
+    # Visitor uses defaults (en-US / IN)
     assert db_client.get("/api/movies/popular").status_code == 200
     assert seen_calls[-1]["params"]["language"] == "en-US"
-    assert seen_calls[-1]["params"]["region"] == "US"
+    assert seen_calls[-1]["params"]["region"] == "IN"
 
     # Authenticated user uses preferred_language and preferred_country
     _login_user_with_preferences(db_client, monkeypatch, language="fr", country="FR")

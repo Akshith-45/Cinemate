@@ -382,23 +382,23 @@ describe("CineMate Frontend API Optimisation & Where to Watch", () => {
 
     await screen.findAllByText("Fight Club");
 
-    // 1 /auth/me + 5 discovery endpoints (genres, trending, popular, now-playing, upcoming)
+    // 1 /auth/me + 6 discovery endpoints (movie genres, tv genres, trending, popular, now-playing, upcoming)
     const discoverMovieCalls = calls.filter((p) => p.startsWith("/movies"));
-    expect(discoverMovieCalls).toHaveLength(5);
+    expect(discoverMovieCalls).toHaveLength(6);
     expect(calls.filter((p) => p === "/auth/me")).toHaveLength(1);
 
     // Navigate to details page -> makes 3 deduplicated movie calls (details+append, watch-providers, reviews)
     fireEvent.click(screen.getByText("Go Movie"));
     await screen.findByText("Netflix");
     const callsAfterFirstDetails = calls.filter((p) => p.startsWith("/movies")).length;
-    expect(callsAfterFirstDetails).toBe(8);
+    expect(callsAfterFirstDetails).toBe(9);
 
     // Navigate back to Discover and back to Details -> 0 extra movie requests!
     fireEvent.click(screen.getByText("Go Discover"));
     await screen.findAllByText("Fight Club");
     fireEvent.click(screen.getByText("Go Movie"));
     await screen.findByText("Netflix");
-    expect(calls.filter((p) => p.startsWith("/movies")).length).toBe(8);
+    expect(calls.filter((p) => p.startsWith("/movies")).length).toBe(9);
   });
 
   it("debounces search and year typing without firing mid-keystroke requests", async () => {
@@ -418,7 +418,7 @@ describe("CineMate Frontend API Optimisation & Where to Watch", () => {
     const baselineCount = calls.filter((p) => p.startsWith("/movies/search")).length;
     expect(baselineCount).toBe(0);
 
-    const searchInput = screen.getByLabelText("Search movies by title");
+    const searchInput = screen.getByRole("searchbox");
     const yearInput = screen.getByLabelText("Filter by release year");
 
     fireEvent.change(searchInput, { target: { value: "Inc" } });

@@ -62,3 +62,34 @@ def filter_released_items(
         return []
     today = reference_date if reference_date is not None else datetime.now(timezone.utc).date()
     return [item for item in items if is_title_released(item, reference_date=today)]
+
+
+def is_upcoming_release(
+    item: dict[str, Any] | None,
+    *,
+    reference_date: date | None = None,
+) -> bool:
+    """Return True only when a movie's official release date is strictly in the future."""
+    if not isinstance(item, dict):
+        return False
+    if str(item.get("media_type") or "movie").strip().lower() == "tv":
+        return False
+
+    release_day = parse_release_date(item.get("release_date"))
+    if release_day is None:
+        return False
+
+    today = reference_date if reference_date is not None else datetime.now(timezone.utc).date()
+    return release_day > today
+
+
+def filter_upcoming_items(
+    items: list[dict[str, Any]] | None,
+    *,
+    reference_date: date | None = None,
+) -> list[dict[str, Any]]:
+    """Filter a sequence of movie dicts to only genuinely upcoming releases."""
+    if not items:
+        return []
+    today = reference_date if reference_date is not None else datetime.now(timezone.utc).date()
+    return [item for item in items if is_upcoming_release(item, reference_date=today)]

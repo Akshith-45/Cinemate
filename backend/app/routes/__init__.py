@@ -9,7 +9,9 @@ from app.routes.activity_routes import activity_bp
 from app.routes.admin_routes import admin_bp, reports_bp
 from app.routes.assistant_routes import assistant_bp
 from app.routes.auth_routes import auth_bp
+from app.routes.chat_routes import chat_bp
 from app.routes.collection_routes import collection_bp
+from app.routes.community_routes import community_bp
 from app.routes.feedback_routes import feedback_bp
 from app.routes.gist_routes import gist_bp
 from app.routes.health_routes import health_bp
@@ -50,3 +52,5 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(quiz_bp)
     app.register_blueprint(review_bp)
     app.register_blueprint(review_comment_bp)
+    app.register_blueprint(chat_bp)
+    app.register_blueprint(community_bp)

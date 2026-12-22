@@ -14,6 +14,7 @@ import {
   resolveProviderLogoUrl,
 } from "../api/movieApi";
 import AddToCollectionModal from "../components/AddToCollectionModal";
+import ShareMediaModal from "../components/ShareMediaModal";
 import DatePill from "../components/DatePill";
 import MovieActivityControls from "../components/MovieActivityControls";
 import MovieReviewsSection from "../components/MovieReviewsSection";
@@ -21,6 +22,7 @@ import MovieSection from "../components/MovieSection";
 import UnifiedRecommendationSkeleton from "../components/UnifiedRecommendationSkeleton";
 import { useAuth } from "../context/AuthContext";
 import { formatLongDate } from "../utils/dateFormat";
+import { COMMON_REGIONS, DEFAULT_COUNTRY, resolvePreferredCountry } from "../utils/regionConfig";
 
 const UNRELEASED_STATUSES = new Set([
   "planned",
@@ -41,7 +43,6 @@ function isReleasedRecommendationItem(item) {
   return rawDate.slice(0, 10) <= todayIso;
 }
 
-const COMMON_REGIONS = ["IN", "US", "GB", "CA", "AU", "FR", "DE", "JP"];
 const INTERMEDIARY_DOMAINS = ["themoviedb.org", "tmdb.org", "justwatch.com", "watchmode.com"];
 const GENERIC_ROOT_PATHS = new Set([
   "",
@@ -269,7 +270,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   });
   const [watchRegion, setWatchRegion] = useState("");
   const [watchData, setWatchData] = useState({
-    country: "IN",
+    country: DEFAULT_COUNTRY,
     categories: { subscription: [], free: [], free_with_ads: [], rent: [], buy: [] },
     totalCount: 0,
     directLinksCount: 0,
@@ -283,6 +284,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   const [recRetryCount, setRecRetryCount] = useState(0);
   const [watchRetryCount, setWatchRetryCount] = useState(0);
   const [collectionModalOpen, setCollectionModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const recSeqRef = useRef(0);
   const watchSeqRef = useRef(0);
 
@@ -306,6 +308,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
       setIntelligentSimilar({
         loading: false,
         items: extractUnified(cachedRec.data),
+        relatedContent: cachedRec.data.related_content || [],
         target: cachedRec.data.target || null,
         error: "",
         sourceKey: currentSourceKey,
@@ -314,6 +317,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
       setIntelligentSimilar({
         loading: true,
         items: [],
+        relatedContent: [],
         target: null,
         error: "",
         sourceKey: currentSourceKey,
@@ -333,6 +337,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
           setIntelligentSimilar({
             loading: false,
             items: extractUnified(freshPayload),
+            relatedContent: freshPayload.related_content || [],
             target: freshPayload.target || null,
             error: "",
             sourceKey: currentSourceKey,
@@ -346,6 +351,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         setIntelligentSimilar({
           loading: false,
           items: extractUnified(payload),
+          relatedContent: payload.related_content || [],
           target: payload.target || null,
           error: "",
           sourceKey: currentSourceKey,
@@ -359,6 +365,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
               : {
                   loading: false,
                   items: [],
+                  relatedContent: [],
                   target: null,
                   error: err?.message || "Unable to load recommendations right now.",
                   sourceKey: currentSourceKey,
@@ -467,7 +474,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const requestedRegion = watchRegion || user?.preferred_country || "IN";
+    const requestedRegion = watchRegion || resolvePreferredCountry(user);
     const watchTargetKey = `${resolvedMediaType}:${tmdbId}:${requestedRegion}`;
     const watchSeq = ++watchSeqRef.current;
     const forceWatchRefresh = watchRetryCount > 0;
@@ -727,6 +734,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
               isUpcoming={isUpcoming}
               releaseDateLabel={rawReleaseDate}
               onOpenAddToCollection={() => setCollectionModalOpen(true)}
+              onOpenShare={() => setShareModalOpen(true)}
             />
           </div>
         </div>
@@ -903,7 +911,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         <section className="stack-md" aria-label="Intelligent Recommendations">
           <div className="section-header">
             <div>
-              <h2>Recommended For You Next</h2>
+              <h2>{resolvedMediaType === "tv" ? "Similar TV Shows" : "Similar Movies"}</h2>
               <p className="muted" style={{ margin: "0.2rem 0 0" }}>
                 Ranked by franchise continuity, universe, characters, director, cast &amp; language
               </p>
@@ -914,7 +922,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
       ) : intelligentSimilar.error && intelligentSimilar.items.length === 0 ? (
         <section className="stack-md" aria-label="Intelligent Recommendations">
           <div className="section-header">
-            <h2>Recommended For You Next</h2>
+            <h2>{resolvedMediaType === "tv" ? "Similar TV Shows" : "Similar Movies"}</h2>
           </div>
           <div className="alert alert-error section-error" role="alert">
             <span>{intelligentSimilar.error}</span>
@@ -931,7 +939,7 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         <section className="stack-md" aria-label="Intelligent Recommendations">
           <div className="section-header">
             <div>
-              <h2>Recommended For You Next</h2>
+              <h2>{resolvedMediaType === "tv" ? "Similar TV Shows" : "Similar Movies"}</h2>
               <p className="muted" style={{ margin: "0.2rem 0 0" }}>
                 {intelligentSimilar.target?.collection?.name
                   ? `Part of ${intelligentSimilar.target.collection.name} · Ranked by franchise continuity, director, cast & tone`
@@ -1016,11 +1024,81 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         </section>
       ) : similar.items.length > 0 ? (
         <MovieSection
-          title={resolvedMediaType === "tv" ? "Similar Shows" : "Similar Movies"}
+          title={resolvedMediaType === "tv" ? "Similar TV Shows" : "Similar Movies"}
           movies={similar.items}
           maxItems={12}
         />
       ) : null}
+
+      {intelligentSimilar.sourceKey === currentSourceKey &&
+        Array.isArray(intelligentSimilar.relatedContent) &&
+        intelligentSimilar.relatedContent.length > 0 && (
+          <section className="stack-md" aria-label="Related Content">
+            <div className="section-header">
+              <div>
+                <h2>Related Content</h2>
+                <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                  Cross-media specials, documentaries, and related titles
+                </p>
+              </div>
+            </div>
+            <div className="unified-rec-grid">
+              {intelligentSimilar.relatedContent.map((item) => {
+                const itemPoster = getTmdbImageUrl(item.poster_path, "w342");
+                const itemPath =
+                  item.media_type === "tv" ? `/tv/${item.tmdb_id}` : `/movies/${item.tmdb_id}`;
+                const rawItemDate = item.release_date || item.first_air_date || "";
+                const itemFallback = item.release_year ? String(item.release_year) : "TBA";
+                return (
+                  <Link
+                    key={`related-${item.media_type}-${item.tmdb_id}`}
+                    to={itemPath}
+                    className="movie-card intelligent-rec-card"
+                    title={item.explanation || item.title}
+                  >
+                    <div className="movie-poster-wrap">
+                      {itemPoster ? (
+                        <img
+                          src={itemPoster}
+                          alt={item.title}
+                          className="movie-poster"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="movie-poster-fallback" aria-hidden="true">
+                          <span>No Poster</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="movie-card-body stack-xs">
+                      {item.relationship_label && (
+                        <span
+                          className={`relationship-badge relationship-badge--${item.relationship_type || "default"}`}
+                        >
+                          {item.relationship_label}
+                        </span>
+                      )}
+                      <h4 className="movie-card-title" title={item.title}>
+                        {item.title}
+                      </h4>
+                      <div className="cm-card-meta-row">
+                        <DatePill date={rawItemDate} fallback={itemFallback} />
+                        <div className="cm-card-meta-badges">
+                          <span className="cm-type-pill">
+                            {item.media_type === "tv" ? "TV" : "Movie"}
+                          </span>
+                        </div>
+                      </div>
+                      {item.explanation && (
+                        <p className="intelligent-rec-expl">{item.explanation}</p>
+                      )}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
       <MovieReviewsSection
         tmdbId={tmdbId}
@@ -1040,6 +1118,18 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         releaseYear={releaseYear}
         posterPath={movie.poster_path || null}
         genreIds={genreIds}
+      />
+
+      <ShareMediaModal
+        isOpen={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        tmdbId={tmdbId}
+        mediaType={resolvedMediaType}
+        title={displayTitle}
+        posterPath={movie.poster_path || null}
+        releaseDate={rawReleaseDate}
+        releaseYear={releaseYear}
+        genres={movie.genres || []}
       />
     </div>
   );

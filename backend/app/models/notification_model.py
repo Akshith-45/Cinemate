@@ -28,10 +28,16 @@ VALID_NOTIFICATION_TYPES: frozenset[str] = frozenset(
         "achievement_unlocked",
         "challenge_completed",
         "quiz_invite",
+        "direct_message",
+        "group_message",
+        "community_invite",
+        "community_request",
+        "community_request_approved",
+        "community_request_rejected",
     }
 )
 VALID_RESOURCE_TYPES: frozenset[str] = frozenset(
-    {"user", "review", "comment", "movie", "tv", "achievement", "challenge", "quiz_room"}
+    {"user", "review", "comment", "movie", "tv", "achievement", "challenge", "quiz_room", "conversation", "community"}
 )
 
 

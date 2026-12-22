@@ -57,3 +57,15 @@ def check_readiness():
         message="CineMate backend is ready.",
         status_code=200,
     )
+
+
+@health_bp.get("/opening-sound")
+def get_opening_sound():
+    """GET /api/health/opening-sound - Public read-only active opening sound configuration."""
+    from app.services.opening_sound_service import get_public_opening_sound_config
+
+    return success_response(
+        data={"opening_sound": get_public_opening_sound_config()},
+        message="Opening sound configuration retrieved.",
+        status_code=200,
+    )

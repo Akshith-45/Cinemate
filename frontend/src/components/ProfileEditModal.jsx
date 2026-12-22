@@ -8,6 +8,7 @@ import {
   uploadProfilePicture,
 } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
+import { resolvePreferredCountry } from "../utils/regionConfig";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -19,7 +20,7 @@ export default function ProfileEditModal({ open, onClose }) {
   const [displayName, setDisplayName] = useState(user?.display_name || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [preferredLanguage, setPreferredLanguage] = useState(user?.preferred_language || "en");
-  const [preferredCountry, setPreferredCountry] = useState(user?.preferred_country || "IN");
+  const [preferredCountry, setPreferredCountry] = useState(resolvePreferredCountry(user));
 
   const [username, setUsername] = useState(user?.username || "");
   const [usernameStatus, setUsernameStatus] = useState({ state: "idle", message: "" });
@@ -45,7 +46,7 @@ export default function ProfileEditModal({ open, onClose }) {
     setDisplayName(user.display_name || "");
     setBio(user.bio || "");
     setPreferredLanguage(user.preferred_language || "en");
-    setPreferredCountry(user.preferred_country || "IN");
+    setPreferredCountry(resolvePreferredCountry(user));
     setUsername(user.username || "");
     setPrivacy(
       user.privacy_settings || {

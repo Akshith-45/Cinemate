@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import date, datetime, timezone
 import logging
 import math
 import re
+import threading
 from typing import Any
 
 from flask import current_app, has_app_context
@@ -436,45 +438,77 @@ def _load_candidate_features(
     pool_limit: int,
     allow_tmdb_fallback: bool,
 ) -> list[dict[str, Any]]:
-    query_media = None if media_type == "all" else media_type
-    candidates = list_movie_features(media_type=query_media, limit=pool_limit, skip=0)
+    if media_type == "all":
+        half_limit = max(12, pool_limit // 2)
+        movie_cands = list_movie_features(media_type="movie", limit=half_limit, skip=0)
+        tv_cands = list_movie_features(media_type="tv", limit=half_limit, skip=0)
+        candidates = movie_cands + tv_cands
+    elif media_type == "tv":
+        movie_cands = []
+        tv_cands = list_movie_features(media_type="tv", limit=pool_limit, skip=0)
+        candidates = list(tv_cands)
+    else:
+        movie_cands = list_movie_features(media_type="movie", limit=pool_limit, skip=0)
+        tv_cands = []
+        candidates = list(movie_cands)
 
     existing_keys = {(f["media_type"], int(f["tmdb_id"])) for f in candidates}
-    if len(candidates) < 24 and allow_tmdb_fallback and current_app.config.get("TMDB_ACCESS_TOKEN"):
-        try:
-            trending_media = "all" if media_type == "all" else media_type
-            trending = tmdb_service.get_trending(media_type=trending_media, time_window="week", page=1)
-            raw_pool = list(trending.get("results") or [])
-            if media_type in {"all", "movie"} and len(candidates) + len(raw_pool) < 28:
-                try:
-                    popular = tmdb_service.get_popular_movies(page=1)
-                    for p_item in popular.get("results") or []:
-                        raw_pool.append({**p_item, "media_type": "movie"})
-                except AppError:
-                    pass
+    need_movie_backfill = media_type in {"all", "movie"} and len(movie_cands) < 12
+    need_tv_backfill = media_type in {"all", "tv"} and len(tv_cands) < 12
 
-            new_extractions = 0
-            for item in raw_pool:
-                if len(candidates) >= 30 or new_extractions >= 12:
-                    break
-                tid = item.get("id")
-                mtype = item.get("media_type") or ("tv" if media_type == "tv" else "movie")
-                if not tid or mtype not in {"movie", "tv"}:
-                    continue
-                if (mtype, int(tid)) in existing_keys:
-                    continue
-                try:
-                    extracted = movie_feature_service.extract_and_store_features(tid, mtype)
-                    candidates.append(extracted)
-                    existing_keys.add((mtype, int(tid)))
-                    new_extractions += 1
-                except AppError:
-                    continue
-        except AppError as exc:
-            logger.warning(
-                "TMDB candidate backfill skipped",
-                extra={"error_code": getattr(exc, "code", "TMDB_ERROR")},
-            )
+    if (need_movie_backfill or need_tv_backfill) and allow_tmdb_fallback and current_app.config.get("TMDB_ACCESS_TOKEN"):
+        raw_pool: list[dict[str, Any]] = []
+        if need_tv_backfill:
+            try:
+                tv_trending = tmdb_service.get_trending(media_type="tv", time_window="week", page=1)
+                for t_item in tv_trending.get("results") or []:
+                    raw_pool.append({"media_type": "tv", **t_item})
+            except AppError as exc:
+                logger.warning("TMDB TV trending backfill skipped", extra={"error_code": getattr(exc, "code", "TMDB_ERROR")})
+            try:
+                tv_popular = tmdb_service.get_popular_tv(page=1)
+                for t_item in tv_popular.get("results") or []:
+                    raw_pool.append({"media_type": "tv", **t_item})
+            except AppError as exc:
+                logger.warning("TMDB TV popular backfill skipped", extra={"error_code": getattr(exc, "code", "TMDB_ERROR")})
+
+        if need_movie_backfill:
+            try:
+                mv_trending = tmdb_service.get_trending(media_type="movie", time_window="week", page=1)
+                for m_item in mv_trending.get("results") or []:
+                    raw_pool.append({"media_type": "movie", **m_item})
+            except AppError as exc:
+                logger.warning("TMDB movie trending backfill skipped", extra={"error_code": getattr(exc, "code", "TMDB_ERROR")})
+            try:
+                mv_popular = tmdb_service.get_popular_movies(page=1)
+                for p_item in mv_popular.get("results") or []:
+                    raw_pool.append({"media_type": "movie", **p_item})
+            except AppError as exc:
+                logger.warning("TMDB movie popular backfill skipped", extra={"error_code": getattr(exc, "code", "TMDB_ERROR")})
+
+        new_movie_extractions = 0
+        new_tv_extractions = 0
+        for item in raw_pool:
+            tid = item.get("id")
+            mtype = item.get("media_type") or ("tv" if media_type == "tv" else "movie")
+            if not tid or mtype not in {"movie", "tv"}:
+                continue
+            if mtype == "movie" and new_movie_extractions >= 12:
+                continue
+            if mtype == "tv" and new_tv_extractions >= 12:
+                continue
+            if (mtype, int(tid)) in existing_keys:
+                continue
+            try:
+                extracted = movie_feature_service.extract_and_store_features(tid, mtype)
+                candidates.append(extracted)
+                existing_keys.add((mtype, int(tid)))
+                if mtype == "tv":
+                    new_tv_extractions += 1
+                else:
+                    new_movie_extractions += 1
+            except AppError:
+                continue
 
     deduped: dict[tuple[str, int], dict[str, Any]] = {}
     for feature in candidates:
@@ -1017,6 +1051,27 @@ def _has_verified_theatrical_release(details: dict[str, Any], region: str, today
     return True
 
 
+_SPOTLIGHT_LOCKS_GUARD = threading.Lock()
+_SPOTLIGHT_CACHE_LOCKS: dict[str, threading.Lock] = {}
+_SPOTLIGHT_TMDB_FUTURE_TIMEOUT_SECONDS = 15.0
+
+
+def _get_spotlight_lock(cache_key: str) -> threading.Lock:
+    with _SPOTLIGHT_LOCKS_GUARD:
+        lock = _SPOTLIGHT_CACHE_LOCKS.get(cache_key)
+        if lock is None:
+            lock = threading.Lock()
+            _SPOTLIGHT_CACHE_LOCKS[cache_key] = lock
+        return lock
+
+
+def _call_in_app_context(app_obj: Any, fn: Any, *args: Any, **kwargs: Any) -> Any:
+    if app_obj is not None:
+        with app_obj.app_context():
+            return fn(*args, **kwargs)
+    return fn(*args, **kwargs)
+
+
 def get_theatrical_spotlight(
     *,
     region: str = "IN",
@@ -1035,6 +1090,37 @@ def get_theatrical_spotlight(
     cache_key = f"catalog:theatrical_spotlight:{target_region}:{today_iso}:{language}"
 
     if cache_enabled:
+        lock = _get_spotlight_lock(cache_key)
+        with lock:
+            return _build_theatrical_spotlight(
+                target_region=target_region,
+                today=today,
+                today_iso=today_iso,
+                language=language,
+                cache_enabled=True,
+                cache_key=cache_key,
+            )
+
+    return _build_theatrical_spotlight(
+        target_region=target_region,
+        today=today,
+        today_iso=today_iso,
+        language=language,
+        cache_enabled=False,
+        cache_key=cache_key,
+    )
+
+
+def _build_theatrical_spotlight(
+    *,
+    target_region: str,
+    today: date,
+    today_iso: str,
+    language: str,
+    cache_enabled: bool,
+    cache_key: str,
+) -> dict[str, Any]:
+    if cache_enabled:
         try:
             cached = get_cached_response(cache_key)
             if cached and isinstance(cached.get("response_data"), dict):
@@ -1042,19 +1128,36 @@ def get_theatrical_spotlight(
         except Exception:
             pass
 
-    try:
-        now_playing = tmdb_service.get_now_playing_movies(
-            page=1, language=language, region=target_region
-        )
-    except AppError:
-        now_playing = {"results": []}
+    app_obj = current_app._get_current_object() if has_app_context() else None
 
-    try:
-        trending = tmdb_service.get_trending(
-            media_type="movie", time_window="day", page=1, language=language
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        np_future = pool.submit(
+            _call_in_app_context,
+            app_obj,
+            tmdb_service.get_now_playing_movies,
+            page=1,
+            language=language,
+            region=target_region,
         )
-    except AppError:
-        trending = {"results": []}
+        tr_future = pool.submit(
+            _call_in_app_context,
+            app_obj,
+            tmdb_service.get_trending,
+            media_type="movie",
+            time_window="day",
+            page=1,
+            language=language,
+        )
+
+        try:
+            now_playing = np_future.result(timeout=_SPOTLIGHT_TMDB_FUTURE_TIMEOUT_SECONDS)
+        except (AppError, FuturesTimeoutError, Exception):
+            now_playing = {"results": []}
+
+        try:
+            trending = tr_future.result(timeout=_SPOTLIGHT_TMDB_FUTURE_TIMEOUT_SECONDS)
+        except (AppError, FuturesTimeoutError, Exception):
+            trending = {"results": []}
 
     trending_ranks: dict[int, int] = {}
     for idx, item in enumerate((trending or {}).get("results") or []):
@@ -1096,16 +1199,31 @@ def get_theatrical_spotlight(
 
     preliminary.sort(key=lambda m: float(m.get("popularity") or 0.0), reverse=True)
 
+    candidates_to_verify = preliminary[:6]
+    details_by_mid: dict[int, dict[str, Any]] = {}
+    if candidates_to_verify:
+        with ThreadPoolExecutor(max_workers=min(6, len(candidates_to_verify))) as pool:
+            detail_futures = {
+                int(item["id"]): pool.submit(
+                    _call_in_app_context,
+                    app_obj,
+                    tmdb_service.get_movie_details,
+                    int(item["id"]),
+                    language=language,
+                    append_to_response="release_dates",
+                )
+                for item in candidates_to_verify
+            }
+            for mid, fut in detail_futures.items():
+                try:
+                    details_by_mid[mid] = fut.result(timeout=_SPOTLIGHT_TMDB_FUTURE_TIMEOUT_SECONDS) or {}
+                except (AppError, FuturesTimeoutError, Exception):
+                    details_by_mid[mid] = {}
+
     verified: list[dict[str, Any]] = []
-    for item in preliminary[:6]:
+    for item in candidates_to_verify:
         mid = int(item["id"])
-        details: dict[str, Any] = {}
-        try:
-            details = tmdb_service.get_movie_details(
-                mid, language=language, append_to_response="release_dates"
-            )
-        except AppError:
-            details = {}
+        details = details_by_mid.get(mid) or {}
 
         if details and not _has_verified_theatrical_release(details, target_region, today_iso):
             continue

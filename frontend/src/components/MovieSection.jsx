@@ -1,8 +1,8 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import MovieCard from "./MovieCard";
 import MovieGridSkeleton from "./MovieGridSkeleton";
 
-export default function MovieSection({
+function MovieSection({
   title,
   movies = [],
   loading = false,
@@ -29,7 +29,7 @@ export default function MovieSection({
   }, [movies, maxItems]);
 
   return (
-    <section className="stack-sm">
+    <section className="stack-sm movie-section">
       <div className="section-header">
         <h2>{title}</h2>
         {headerAction}
@@ -71,3 +71,5 @@ export default function MovieSection({
     </section>
   );
 }
+
+export default memo(MovieSection);

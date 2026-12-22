@@ -4,9 +4,10 @@ import AdminLayout from "../components/AdminLayout";
 import Layout from "../components/Layout";
 import ProtectedRoute from "../components/ProtectedRoute";
 import DiscoverPage from "../pages/DiscoverPage";
-import NotFoundPage from "../pages/NotFoundPage";
 
+const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const LoginPage = lazy(() => import("../pages/LoginPage"));
+const MessagesPage = lazy(() => import("../pages/MessagesPage"));
 
 const AchievementsPage = lazy(() => import("../pages/AchievementsPage"));
 const AdminDashboardPage = lazy(() => import("../pages/AdminDashboardPage"));
@@ -83,6 +84,8 @@ export default function AppRouter() {
             <Route path="/battles" element={<QuizLobbyPage />} />
             <Route path="/battles/:roomId" element={<QuizRoomPage />} />
             <Route path="/friends" element={<FriendsPage />} />
+            <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/users/:userId" element={<ProfilePage />} />
           </Route>

@@ -527,6 +527,20 @@ def _prefetch_tmdb_dependencies(
                 "page": 1,
             },
         ))
+    elif mtype == "tv" and target_genres and target_lang:
+        tasks.append((
+            "discover",
+            "lang",
+            tmdb_service.discover_tv,
+            (),
+            {
+                "genre_ids": sorted(target_genres)[:2],
+                "with_original_language": target_lang,
+                "sort_by": "vote_average.desc" if target_lang != "en" else "popularity.desc",
+                "vote_average_gte": 6.4,
+                "page": 1,
+            },
+        ))
 
     if not tasks:
         return results
@@ -589,9 +603,22 @@ def _apply_user_state_to_feed(
         if sec_items:
             filtered_sections.append({**sec, "items": sec_items, "count": len(sec_items)})
 
+    filtered_related: list[dict[str, Any]] = []
+    for item in base_result.get("related_content") or []:
+        if not is_title_released(item):
+            continue
+        key = (item.get("media_type", "movie"), int(item["tmdb_id"]))
+        if key in excluded_keys:
+            continue
+        cloned = dict(item)
+        cloned["is_watched"] = key in watched_keys
+        cloned["in_watchlist"] = key in watchlist_keys
+        filtered_related.append(cloned)
+
     return {
         "target": dict(base_result.get("target") or {}),
         "items": filtered_items,
+        "related_content": filtered_related,
         "sections": filtered_sections,
         "total_items": len(filtered_items),
     }
@@ -1069,7 +1096,7 @@ def get_intelligent_similar_movies(
             )
         )
 
-    if mtype == "movie" and target_genres and target_lang:
+    if target_genres and target_lang:
         disc = prefetched.get("discover")
         for row in (disc or {}).get("results") or []:
             if not isinstance(row, dict):
@@ -1089,11 +1116,30 @@ def get_intelligent_similar_movies(
             _register(
                 _normalize_candidate(
                     row,
-                    media_type="movie",
+                    media_type=mtype,
                     relationship_type="same_language",
                     relationship_label=badge,
-                    explanation=f"{lang_name} {top_gname.lower() or 'film'} sharing genre and style with {target_title}.",
+                    explanation=f"{lang_name} {top_gname.lower() or ('series' if mtype == 'tv' else 'film')} sharing genre and style with {target_title}.",
                     score=60.0 + len(shared_g) * 3.0 + min(6.0, v_avg * 0.6),
+                )
+            )
+
+    if mtype == "tv":
+        tv_pools = list((details.get("recommendations") or {}).get("results") or []) + list(
+            (details.get("similar") or {}).get("results") or []
+        )
+        for row in tv_pools:
+            if not isinstance(row, dict) or not row.get("id"):
+                continue
+            v_avg = float(row.get("vote_average") or 0.0)
+            _register(
+                _normalize_candidate(
+                    row,
+                    media_type="tv",
+                    relationship_type="same_language",
+                    relationship_label="Similar Series",
+                    explanation=f"Series with themes and audience overlap with {target_title}.",
+                    score=64.0 + min(6.0, v_avg * 0.6),
                 )
             )
 
@@ -1103,6 +1149,7 @@ def get_intelligent_similar_movies(
         buckets.setdefault(cand["relationship_type"], []).append(cand)
 
     unified_items: list[dict[str, Any]] = []
+    related_content: list[dict[str, Any]] = []
     sections: list[dict[str, Any]] = []
 
     ordered_keys = sorted(SECTION_META.keys(), key=lambda k: SECTION_META[k]["priority"])
@@ -1118,17 +1165,21 @@ def get_intelligent_similar_movies(
             items.sort(key=lambda x: (-x["_score"], -float(x.get("vote_average") or 0.0), int(x["tmdb_id"])))
 
         trimmed = [{k: v for k, v in item.items() if k != "_score"} for item in items[:per_section_limit]]
-        unified_items.extend(trimmed)
-        meta = SECTION_META[key]
-        sections.append(
-            {
-                "key": key,
-                "title": meta["title"],
-                "subtitle": meta["subtitle"],
-                "items": trimmed,
-                "count": len(trimmed),
-            }
-        )
+        same_media_items = [item for item in trimmed if item.get("media_type") == mtype]
+        cross_media_items = [item for item in trimmed if item.get("media_type") != mtype]
+        unified_items.extend(same_media_items)
+        related_content.extend(cross_media_items)
+        if same_media_items:
+            meta = SECTION_META[key]
+            sections.append(
+                {
+                    "key": key,
+                    "title": meta["title"],
+                    "subtitle": meta["subtitle"],
+                    "items": same_media_items,
+                    "count": len(same_media_items),
+                }
+            )
 
     base_result = {
         "target": {
@@ -1141,6 +1192,7 @@ def get_intelligent_similar_movies(
             "universes": [{"key": u["key"], "name": u["name"]} for u in universes],
         },
         "items": unified_items,
+        "related_content": related_content,
         "sections": sections,
         "total_items": len(unified_items),
     }

@@ -23,15 +23,40 @@ from app.utils.rate_limit import rate_limit
 from app.utils.responses import success_response
 from app.utils.validators import validate_json_body, validate_number_range, validate_pagination_page
 
-logger = logging.getLogger(__name__)
+from app.services.opening_sound_service import (
+    VALID_PRESET_IDS,
+    serialize_opening_sound,
+    validate_and_encode_audio_upload,
+)
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 reports_bp = Blueprint("reports", __name__, url_prefix="/api/reports")
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
     "registration_enabled": True,
     "maintenance_mode": False,
+    "opening_sound_enabled": False,
+    "opening_sound_preset": "cinematic_chime",
 }
+
+
+def _serialize_admin_settings(doc: dict[str, Any]) -> dict[str, Any]:
+    sound = serialize_opening_sound(doc)
+    return {
+        "registration_enabled": bool(
+            doc.get("registration_enabled", DEFAULT_SYSTEM_SETTINGS["registration_enabled"])
+        ),
+        "maintenance_mode": bool(
+            doc.get("maintenance_mode", DEFAULT_SYSTEM_SETTINGS["maintenance_mode"])
+        ),
+        "opening_sound_enabled": sound["enabled"],
+        "opening_sound_preset": sound["preset"],
+        "opening_sound_custom_url": sound["custom_audio_url"],
+        "opening_sound_custom_name": sound["custom_name"],
+        "supported_sound_presets": sound["supported_presets"],
+    }
 
 
 @admin_bp.get("/settings")
@@ -42,16 +67,7 @@ def get_system_settings():
     db = mongo.get_db()
     doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
     return success_response(
-        data={
-            "settings": {
-                "registration_enabled": bool(
-                    doc.get("registration_enabled", DEFAULT_SYSTEM_SETTINGS["registration_enabled"])
-                ),
-                "maintenance_mode": bool(
-                    doc.get("maintenance_mode", DEFAULT_SYSTEM_SETTINGS["maintenance_mode"])
-                ),
-            }
-        },
+        data={"settings": _serialize_admin_settings(doc)},
         message="System settings retrieved.",
         status_code=200,
     )
@@ -64,7 +80,12 @@ def update_system_settings():
     """PATCH /api/admin/settings - Update system-wide configuration (admin only)."""
     payload = validate_json_body(
         request,
-        allowed_fields={"registration_enabled", "maintenance_mode"},
+        allowed_fields={
+            "registration_enabled",
+            "maintenance_mode",
+            "opening_sound_enabled",
+            "opening_sound_preset",
+        },
     )
     if not payload:
         raise ValidationError(
@@ -74,12 +95,19 @@ def update_system_settings():
 
     errors: dict[str, str] = {}
     updates: dict[str, Any] = {}
-    for field in ("registration_enabled", "maintenance_mode"):
+    for field in ("registration_enabled", "maintenance_mode", "opening_sound_enabled"):
         if field in payload:
             if not isinstance(payload[field], bool):
                 errors[field] = f"{field} must be a boolean."
             else:
                 updates[field] = payload[field]
+
+    if "opening_sound_preset" in payload:
+        preset = str(payload["opening_sound_preset"] or "").strip()
+        if preset not in VALID_PRESET_IDS:
+            errors["opening_sound_preset"] = "Unsupported opening sound preset."
+        else:
+            updates["opening_sound_preset"] = preset
 
     if errors:
         raise ValidationError(message="Validation failed", errors=errors)
@@ -88,6 +116,11 @@ def update_system_settings():
     updates["updated_by"] = g.current_user_id
 
     db = mongo.get_db()
+    if updates.get("opening_sound_preset") == "custom":
+        existing_doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
+        if not existing_doc.get("opening_sound_custom_data"):
+            raise ValidationError(message="Upload a custom audio clip before selecting 'custom'.")
+
     db[SYSTEM_SETTINGS_COLLECTION].update_one(
         {"_id": "global"},
         {"$set": updates},
@@ -101,13 +134,42 @@ def update_system_settings():
     )
 
     return success_response(
-        data={
-            "settings": {
-                "registration_enabled": bool(doc.get("registration_enabled", True)),
-                "maintenance_mode": bool(doc.get("maintenance_mode", False)),
+        data={"settings": _serialize_admin_settings(doc)},
+        message="System settings updated.",
+        status_code=200,
+    )
+
+
+@admin_bp.post("/settings/opening-sound/upload")
+@require_auth
+@require_roles("admin")
+def upload_opening_sound():
+    """POST /api/admin/settings/opening-sound/upload - Validate and store custom opening audio."""
+    file_obj = request.files.get("file")
+    if file_obj is None:
+        raise ValidationError(message="Audio file is required.")
+
+    raw_bytes = file_obj.read()
+    encoded = validate_and_encode_audio_upload(file_obj.filename or "", raw_bytes)
+    now = utc_now()
+    db = mongo.get_db()
+    db[SYSTEM_SETTINGS_COLLECTION].update_one(
+        {"_id": "global"},
+        {
+            "$set": {
+                "opening_sound_preset": "custom",
+                "opening_sound_custom_data": encoded["custom_audio_url"],
+                "opening_sound_custom_name": encoded["custom_name"],
+                "updated_at": now,
+                "updated_by": g.current_user_id,
             }
         },
-        message="System settings updated.",
+        upsert=True,
+    )
+    doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
+    return success_response(
+        data={"settings": _serialize_admin_settings(doc)},
+        message="Opening sound uploaded.",
         status_code=200,
     )
 

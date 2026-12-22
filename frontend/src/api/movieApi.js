@@ -153,12 +153,15 @@ export async function fetchTheatricalSpotlight({ region = "IN", language } = {},
   );
 }
 
-export async function searchIntelligentMovies({ query, page, year, language, region } = {}, options = {}) {
+export async function searchIntelligentMovies(
+  { query, page, year, language, region, media_type } = {},
+  options = {}
+) {
   const res = await cachedMovieRequest(
-    `/movies/search/intelligent${buildQuery({ query, page, year, language, region })}`,
+    `/movies/search/intelligent${buildQuery({ query, page, year, language, region, media_type })}`,
     options
   );
-  seedMediaSummaries(res?.data?.results, "movie");
+  seedMediaSummaries(res?.data?.results, media_type === "tv" ? "tv" : "movie");
   return res;
 }
 

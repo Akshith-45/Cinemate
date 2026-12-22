@@ -108,17 +108,55 @@ def intelligent_search_movies(
     year: Any = None,
     language: str = "en-US",
     region: str = "US",
+    media_type: str = "movie",
 ) -> dict[str, Any]:
-    """Search movies with franchise-continuation detection and natural-language intent parsing."""
+    """Search movies/TV with franchise-continuation detection and natural-language intent parsing."""
     if not isinstance(query, str) or not query.strip():
         raise ValidationError(
             message="Validation failed",
             errors={"query": "Search query is required."},
         )
+    mtype = (media_type or "movie").strip().lower()
+    if mtype not in {"movie", "tv", "all"}:
+        raise ValidationError(
+            message="Validation failed",
+            errors={"media_type": "Must be 'all', 'movie', or 'tv'."},
+        )
+
     cleaned_q = query.strip()
     intent = _parse_search_intent(cleaned_q)
 
     if intent["is_intent_query"]:
+        if mtype == "tv":
+            tv_kwargs: dict[str, Any] = {
+                "page": page,
+                "genre_ids": intent["genre_ids"] or None,
+                "with_original_language": intent["language_code"],
+                "sort_by": "vote_average.desc" if intent["language_code"] else "popularity.desc",
+                "vote_average_gte": 6.0,
+                "language": language,
+            }
+            if year:
+                tv_kwargs["first_air_date_year"] = year
+            tv_res = tmdb_service.discover_tv(**tv_kwargs)
+            results = [{**r, "media_type": "tv"} for r in ((tv_res or {}).get("results") or []) if isinstance(r, dict)]
+            parts_desc = [p for p in [intent["language_label"], " & ".join(intent["genre_labels"])] if p]
+            intent_summary = " ".join(parts_desc).strip() or cleaned_q
+            return {
+                "results": results,
+                "page": (tv_res or {}).get("page", 1),
+                "total_pages": (tv_res or {}).get("total_pages", 1),
+                "total_results": (tv_res or {}).get("total_results", len(results)),
+                "search_mode": "intent_discovery",
+                "intent": {
+                    "summary": f"Showing {intent_summary} TV shows",
+                    "language": intent["language_code"],
+                    "genres": intent["genre_labels"],
+                },
+                "franchise_context": None,
+                "related_continuations": [],
+            }
+
         disc_kwargs: dict[str, Any] = {
             "page": page,
             "genre_ids": intent["genre_ids"] or None,
@@ -136,7 +174,26 @@ def intelligent_search_movies(
             disc_kwargs["year"] = year
 
         discover_res = tmdb_service.discover_movies(**disc_kwargs)
-        results = list((discover_res or {}).get("results") or [])
+        results = [{**r, "media_type": "movie"} for r in ((discover_res or {}).get("results") or []) if isinstance(r, dict)]
+        if mtype == "all":
+            try:
+                tv_res = tmdb_service.discover_tv(
+                    page=page,
+                    genre_ids=intent["genre_ids"] or None,
+                    with_original_language=intent["language_code"],
+                    sort_by=disc_kwargs["sort_by"],
+                    vote_average_gte=6.0,
+                    first_air_date_year=year,
+                    language=language,
+                )
+                tv_items = [{**r, "media_type": "tv"} for r in ((tv_res or {}).get("results") or []) if isinstance(r, dict)]
+                results = sorted(
+                    results + tv_items,
+                    key=lambda x: float(x.get("popularity") or 0.0),
+                    reverse=True,
+                )[:20]
+            except AppError:
+                pass
         parts_desc = []
         if intent["language_label"]:
             parts_desc.append(intent["language_label"])
@@ -150,10 +207,60 @@ def intelligent_search_movies(
             "total_results": (discover_res or {}).get("total_results", len(results)),
             "search_mode": "intent_discovery",
             "intent": {
-                "summary": f"Showing {intent_summary} movies",
+                "summary": f"Showing {intent_summary} {'movies & TV shows' if mtype == 'all' else 'movies'}",
                 "language": intent["language_code"],
                 "genres": intent["genre_labels"],
             },
+            "franchise_context": None,
+            "related_continuations": [],
+        }
+
+    if mtype == "tv":
+        search_res = tmdb_service.search_tv(
+            query=cleaned_q,
+            page=page,
+            first_air_date_year=year,
+            language=language,
+        )
+        results = [{**r, "media_type": "tv"} for r in ((search_res or {}).get("results") or []) if isinstance(r, dict)]
+        return {
+            "results": results,
+            "page": (search_res or {}).get("page", 1),
+            "total_pages": (search_res or {}).get("total_pages", 1),
+            "total_results": (search_res or {}).get("total_results", len(results)),
+            "search_mode": "tv_search",
+            "intent": None,
+            "franchise_context": None,
+            "related_continuations": [],
+        }
+
+    if mtype == "all":
+        search_res = tmdb_service.search_multi(
+            query=cleaned_q,
+            page=page,
+            language=language,
+            region=region,
+        )
+        raw_results = list((search_res or {}).get("results") or [])
+        results = [
+            r
+            for r in raw_results
+            if isinstance(r, dict) and r.get("media_type") in {"movie", "tv"}
+        ]
+        if year:
+            year_prefix = str(year).strip()
+            results = [
+                r
+                for r in results
+                if str(r.get("release_date") or r.get("first_air_date") or "").startswith(year_prefix)
+            ]
+        return {
+            "results": results,
+            "page": (search_res or {}).get("page", 1),
+            "total_pages": (search_res or {}).get("total_pages", 1),
+            "total_results": (search_res or {}).get("total_results", len(results)),
+            "search_mode": "multi_search",
+            "intent": None,
             "franchise_context": None,
             "related_continuations": [],
         }
@@ -165,7 +272,7 @@ def intelligent_search_movies(
         language=language,
         region=region,
     )
-    results = list((search_res or {}).get("results") or [])
+    results = [{**r, "media_type": "movie"} for r in ((search_res or {}).get("results") or []) if isinstance(r, dict)]
     existing_ids = {int(r["id"]) for r in results if isinstance(r, dict) and isinstance(r.get("id"), int)}
 
     franchise_context = None

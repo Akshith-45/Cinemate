@@ -1,0 +1,313 @@
+"""Regression tests for Part A (TV series support) & Part B (Upcoming movies accuracy)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from app.models.movie_cache_model import upsert_cache_entry
+from app.models.movie_feature_model import upsert_movie_feature
+from app.services import relationship_service, recommendation_service, tmdb_service
+from tests.test_stage1_communication import _login
+
+
+def test_part_a_intelligent_search_supports_tv_all_and_movie_modes(db_app, db_client, monkeypatch):
+    db_app.config["TMDB_ACCESS_TOKEN"] = "secret-tmdb-token"
+
+    monkeypatch.setattr(
+        tmdb_service,
+        "search_tv",
+        lambda **kw: {
+            "page": 1,
+            "total_pages": 1,
+            "total_results": 2,
+            "results": [
+                {"id": 1399, "name": "Game of Thrones", "first_air_date": "2011-04-17", "popularity": 200.0},
+                {"id": 66732, "name": "Stranger Things", "first_air_date": "2016-07-15", "popularity": 180.0},
+            ],
+        },
+    )
+    monkeypatch.setattr(
+        tmdb_service,
+        "search_multi",
+        lambda **kw: {
+            "page": 1,
+            "total_pages": 1,
+            "total_results": 3,
+            "results": [
+                {"id": 124364, "media_type": "tv", "name": "FROM", "first_air_date": "2022-02-20"},
+                {"id": 27205, "media_type": "movie", "title": "Inception", "release_date": "2010-07-16"},
+                {"id": 999, "media_type": "person", "name": "Random Person"},
+            ],
+        },
+    )
+    monkeypatch.setattr(
+        tmdb_service,
+        "search_movies",
+        lambda **kw: {
+            "page": 1,
+            "total_pages": 1,
+            "total_results": 1,
+            "results": [
+                {"id": 27205, "title": "Inception", "release_date": "2010-07-16"},
+            ],
+        },
+    )
+    monkeypatch.setattr(tmdb_service, "get_movie_details", lambda *a, **kw: {"id": 27205})
+
+    tv_res = db_client.get("/api/movies/search/intelligent?query=Game+of+Thrones&media_type=tv")
+    assert tv_res.status_code == 200
+    tv_items = tv_res.get_json()["data"]["results"]
+    assert len(tv_items) == 2
+    assert all(item["media_type"] == "tv" for item in tv_items)
+    assert tv_items[0]["id"] == 1399
+
+    all_res = db_client.get("/api/movies/search/intelligent?query=From&media_type=all")
+    assert all_res.status_code == 200
+    all_items = all_res.get_json()["data"]["results"]
+    assert [item["media_type"] for item in all_items] == ["tv", "movie"]
+    assert all_items[0]["id"] == 124364
+
+    mv_res = db_client.get("/api/movies/search/intelligent?query=Inception&media_type=movie")
+    assert mv_res.status_code == 200
+    mv_items = mv_res.get_json()["data"]["results"]
+    assert len(mv_items) == 1
+    assert mv_items[0]["media_type"] == "movie"
+    assert mv_items[0]["id"] == 27205
+
+
+def test_part_a_tv_candidate_loading_is_independent_of_movies(db_app, monkeypatch):
+    db_app.config["TMDB_ACCESS_TOKEN"] = "secret-tmdb-token"
+
+    with db_app.app_context():
+        # Populate 30 movies in movie_features and ZERO TV shows
+        for i in range(30):
+            upsert_movie_feature(
+                1000 + i,
+                "movie",
+                feature_data={
+                    "tmdb_id": 1000 + i,
+                    "media_type": "movie",
+                    "title": f"Movie {i}",
+                    "release_date": "2020-01-01",
+                    "genres": [{"id": 18, "name": "Drama"}],
+                    "popularity": 50.0,
+                    "vote_average": 7.5,
+                },
+            )
+
+        called_endpoints = []
+        monkeypatch.setattr(
+            tmdb_service,
+            "get_trending",
+            lambda media_type="movie", **kw: (
+                called_endpoints.append(f"trending:{media_type}"),
+                {"results": [{"id": 1399, "name": "Game of Thrones", "media_type": "tv"}]}
+                if media_type == "tv"
+                else {"results": []},
+            )[1],
+        )
+        monkeypatch.setattr(
+            tmdb_service,
+            "get_popular_tv",
+            lambda **kw: (
+                called_endpoints.append("popular:tv"),
+                {"results": [{"id": 66732, "name": "Stranger Things", "media_type": "tv"}]},
+            )[1],
+        )
+        monkeypatch.setattr(
+            "app.services.recommendation_service.movie_feature_service.extract_and_store_features",
+            lambda tid, mtype: upsert_movie_feature(
+                int(tid),
+                mtype,
+                feature_data={
+                    "tmdb_id": int(tid),
+                    "media_type": mtype,
+                    "title": "Game of Thrones" if int(tid) == 1399 else "Stranger Things",
+                    "release_date": "2011-04-17",
+                    "genres": [{"id": 18, "name": "Drama"}],
+                    "popularity": 100.0,
+                    "vote_average": 8.5,
+                },
+            ),
+        )
+
+        all_cands = recommendation_service._load_candidate_features(
+            media_type="all", pool_limit=40, allow_tmdb_fallback=True
+        )
+        assert "trending:tv" in called_endpoints
+        assert "popular:tv" in called_endpoints
+        assert any(c["media_type"] == "tv" and c["tmdb_id"] == 1399 for c in all_cands)
+        assert any(c["media_type"] == "movie" for c in all_cands)
+
+
+def test_part_a_similar_tv_preserves_tv_media_type(db_app, monkeypatch):
+    db_app.config["TMDB_ACCESS_TOKEN"] = "secret-tmdb-token"
+
+    monkeypatch.setattr(
+        tmdb_service,
+        "get_tv_details",
+        lambda tid, **kw: {
+            "id": 1399,
+            "name": "Game of Thrones",
+            "first_air_date": "2011-04-17",
+            "original_language": "en",
+            "genres": [{"id": 18, "name": "Drama"}, {"id": 10765, "name": "Sci-Fi & Fantasy"}],
+            "credits": {"cast": [], "crew": []},
+            "keywords": {"results": []},
+            "similar": {
+                "results": [
+                    {
+                        "id": 66732,
+                        "name": "Stranger Things",
+                        "first_air_date": "2016-07-15",
+                        "original_language": "en",
+                        "genre_ids": [18, 10765],
+                        "popularity": 150.0,
+                        "vote_average": 8.5,
+                    }
+                ]
+            },
+            "recommendations": {"results": []},
+        },
+    )
+
+    with db_app.app_context():
+        res = relationship_service.get_intelligent_similar_movies(1399, "tv", per_section_limit=6)
+        assert res["target"]["media_type"] == "tv"
+        assert len(res["items"]) >= 1
+        assert res["items"][0]["media_type"] == "tv"
+        assert res["items"][0]["tmdb_id"] == 66732
+
+
+def test_part_b_upcoming_movies_excludes_already_released_and_stale_cache(db_app, db_client, monkeypatch):
+    db_app.config["TMDB_ACCESS_TOKEN"] = "secret-tmdb-token"
+    future_date = (datetime.now(timezone.utc).date() + timedelta(days=30)).isoformat()
+
+    with db_app.app_context():
+        # Simulate stale cached /movie/upcoming containing already-released Frankenstein (2025-10-17)
+        cache_key = tmdb_service.build_cache_key(
+            "/movie/upcoming",
+            tmdb_service.normalize_query_params({"page": 1, "language": "en-US", "region": "IN"}),
+        )
+        upsert_cache_entry(
+            cache_key=cache_key,
+            endpoint="/movie/upcoming",
+            query_params={"page": 1, "language": "en-US", "region": "IN"},
+            response_data={
+                "page": 1,
+                "results": [
+                    {"id": 1062722, "title": "Frankenstein", "release_date": "2025-10-17"},
+                    {"id": 999001, "title": "Missing Date Movie"},
+                    {"id": 999002, "title": "Future Blockbuster", "release_date": future_date},
+                ],
+            },
+            ttl_seconds=3600,
+        )
+
+    res = db_client.get("/api/movies/upcoming")
+    assert res.status_code == 200
+    items = res.get_json()["data"]["results"]
+    assert [m["id"] for m in items] == [999002]
+    assert items[0]["title"] == "Future Blockbuster"
+
+    # Saved user country preference (GB) still works
+    c_gb, u_gb, h_gb = _login(db_app, monkeypatch, sub="s-gb-up", email="gbup@example.com", name="GB User")
+    c_gb.put("/api/users/profile", json={"preferred_country": "GB"}, headers=h_gb)
+    seen_regions = []
+    monkeypatch.setattr(
+        tmdb_service,
+        "_fetch_tmdb",
+        lambda ep, params=None, **kw: (
+            seen_regions.append((params or {}).get("region")),
+            {"page": 1, "results": [{"id": 999003, "title": "GB Future", "release_date": future_date}]},
+        )[1],
+    )
+    gb_res = c_gb.get("/api/movies/upcoming")
+    assert gb_res.status_code == 200
+    assert seen_regions[-1] == "GB"
+    assert [m["id"] for m in gb_res.get_json()["data"]["results"]] == [999003]
+
+
+
+def test_authenticated_personalized_tv_movie_and_mixed_recommendations(db_app, monkeypatch):
+    from bson import ObjectId
+    from app.extensions import mongo
+    from app.models.user_movie_state_model import USER_MOVIE_STATES_COLLECTION
+
+    c_tv, u_tv, h_tv = _login(db_app, monkeypatch, sub="s-tv-rec", email="tvrec@example.com", name="TV Fan")
+
+    with db_app.app_context():
+        upsert_movie_feature(
+            1399,
+            "tv",
+            feature_data={
+                "tmdb_id": 1399,
+                "media_type": "tv",
+                "title": "Game of Thrones",
+                "release_date": "2011-04-17",
+                "original_language": "en",
+                "genres": [{"id": 18, "name": "Drama"}, {"id": 10765, "name": "Sci-Fi & Fantasy"}],
+                "normalized_tags": ["genre:drama", "genre:sci_fi_&_fantasy", "lang:en"],
+                "popularity": 200.0,
+                "vote_average": 8.5,
+            },
+        )
+        upsert_movie_feature(
+            66732,
+            "tv",
+            feature_data={
+                "tmdb_id": 66732,
+                "media_type": "tv",
+                "title": "Stranger Things",
+                "release_date": "2016-07-15",
+                "original_language": "en",
+                "genres": [{"id": 18, "name": "Drama"}, {"id": 10765, "name": "Sci-Fi & Fantasy"}],
+                "normalized_tags": ["genre:drama", "genre:sci_fi_&_fantasy", "lang:en"],
+                "popularity": 180.0,
+                "vote_average": 8.5,
+            },
+        )
+        upsert_movie_feature(
+            27205,
+            "movie",
+            feature_data={
+                "tmdb_id": 27205,
+                "media_type": "movie",
+                "title": "Inception",
+                "release_date": "2010-07-16",
+                "original_language": "en",
+                "genres": [{"id": 878, "name": "Science Fiction"}, {"id": 28, "name": "Action"}],
+                "normalized_tags": ["genre:science_fiction", "genre:action", "lang:en"],
+                "popularity": 160.0,
+                "vote_average": 8.4,
+            },
+        )
+        now = datetime.now(timezone.utc)
+        mongo.get_db()[USER_MOVIE_STATES_COLLECTION].insert_one(
+            {
+                "user_id": ObjectId(u_tv["id"]),
+                "tmdb_id": 1399,
+                "media_type": "tv",
+                "watched": True,
+                "watch_count": 1,
+                "rating": 9,
+                "in_watchlist": False,
+                "liked": True,
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+
+    rec_tv = c_tv.get("/api/recommendations?media_type=tv")
+    assert rec_tv.status_code == 200
+    tv_items = rec_tv.get_json()["data"]["recommendations"]["items"]
+    assert all(item["media_type"] == "tv" for item in tv_items)
+    assert any(item["tmdb_id"] == 66732 for item in tv_items)
+    assert all(item["tmdb_id"] != 1399 for item in tv_items)
+
+    rec_all = c_tv.get("/api/recommendations?media_type=all")
+    assert rec_all.status_code == 200
+    all_items = rec_all.get_json()["data"]["recommendations"]["items"]
+    assert any(item["media_type"] == "tv" and item["tmdb_id"] == 66732 for item in all_items)
+    assert any(item["media_type"] == "movie" and item["tmdb_id"] == 27205 for item in all_items)
+    assert all((item["media_type"], item["tmdb_id"]) != ("tv", 1399) for item in all_items)
