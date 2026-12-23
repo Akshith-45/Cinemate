@@ -738,6 +738,50 @@ def get_tv_details(
     return _fetch_tmdb(f"/tv/{tid}", params=params)
 
 
+def validate_season_number(value: Any, *, field_name: str = "season_number") -> int:
+    """Validate a TV season number (0 for Specials up to 200)."""
+    if isinstance(value, bool):
+        raise ValidationError(
+            message="Validation failed",
+            errors={field_name: f"{field_name} must be a non-negative integer."},
+        )
+    if isinstance(value, int):
+        snum = value
+    elif isinstance(value, str):
+        raw = value.strip()
+        if not raw.isdigit():
+            raise ValidationError(
+                message="Validation failed",
+                errors={field_name: f"{field_name} must be a non-negative integer."},
+            )
+        snum = int(raw)
+    else:
+        raise ValidationError(
+            message="Validation failed",
+            errors={field_name: f"{field_name} must be a non-negative integer."},
+        )
+
+    if snum < 0 or snum > 200:
+        raise ValidationError(
+            message="Validation failed",
+            errors={field_name: f"{field_name} must be between 0 and 200."},
+        )
+    return snum
+
+
+def get_tv_season_details(
+    tv_id: Any,
+    season_number: Any,
+    *,
+    language: str = "en-US",
+) -> dict[str, Any]:
+    """Fetch season details and episode list for a TV series from TMDB."""
+    tid = validate_tmdb_id(tv_id, field_name="tv_id")
+    snum = validate_season_number(season_number, field_name="season_number")
+    validated_lang = validate_language_code(language, field_name="language")
+    return _fetch_tmdb(f"/tv/{tid}/season/{snum}", params={"language": validated_lang})
+
+
 def get_movie_credits(movie_id: Any, *, language: str = "en-US") -> dict[str, Any]:
     """Fetch cast and crew credits for a movie."""
     tid = validate_tmdb_id(movie_id, field_name="movie_id")

@@ -79,17 +79,28 @@ Verified across `/`, `/movies/299534`, `/messages` (list + active chat), `/profi
 
 ## 5. Automated Test & Build Results (After Final Edit)
 
-- **Frontend Unit/Integration Tests (`npm test -- --maxWorkers=2`):**
-  - `26` test files passed, `95` tests passed, `0` failed.
-- **Production Build (`npm run build`):**
-  - `vite build` succeeded (`140 modules transformed`, `0` errors).
+- **Backend Unit/Integration Tests (`pytest -q`):** `224` passed, `0` failed (`exit code: 0`).
+- **Frontend Unit/Integration Tests (`npm test -- --maxWorkers=2`):** `27` test files passed, `101` tests passed, `0` failed (`exit code: 0`).
+- **Production Build (`npm run build`):** `vite build` succeeded (`140` modules transformed, `0` errors/warnings, `exit code: 0`).
 
 ---
 
-## 6. Modified & Created Files
+## 6. Google Sign-In Button Polish & Accessibility Fix
+
+- **Changes (`GoogleLoginButton.jsx`, `global.css`, `GoogleLoginButton.test.jsx`):**
+  - Replaced the invisible `opacity: 0.001` GIS overlay and One Tap `prompt()` fallback with Google's official accessible GIS `renderButton` (`theme: "filled_black"`, `size: "large"`, `text: "continue_with"`, `shape: "rectangular"`, `use_fedcm_for_button: true`) rendered directly inside `.cm-google-btn-slot`.
+  - Preserved `nonce`, `state`, and `callback` validation, added `submittingRef` + `is-disabled` / `aria-busy` duplicate-activation prevention, `aria-label="Continue with Google"`, and `:focus-within` / `:hover` / `:active` states on the dark-teal `.cm-google-btn-slot` container.
+  - Added 4 unit tests in `GoogleLoginButton.test.jsx` covering mouse, Enter, and Space activation (with `prompt()` never called), duplicate activation prevention, GIS error/unconfigured states, and keyboard focus.
+- **Limitation:** Google Identity Services renders `renderButton` inside a cross-origin iframe with fixed Google themes (`filled_black`), so internal iframe background/logo-tile styling cannot be customized without re-introducing an invisible overlay.
+
+---
+
+## 7. Modified & Created Files
 
 - `CineMate/frontend/index.html` — Added Google Fonts preconnects and `Inter` + `Space Grotesk` stylesheet.
-- `CineMate/frontend/src/styles/global.css` — Added `--font-heading` / `--font-body` tokens, typography scale, inherited form/button font rule, `.cm-nav-rail` & `.cm-composer-form` fixes, `@media (max-width: 360px)` compact rules, and `.profile-tabs` horizontal scrollability.
+- `CineMate/frontend/src/components/GoogleLoginButton.jsx` — Switched GIS theme to `filled_black` and applied `.cm-google-btn-slot`.
+- `CineMate/frontend/src/GoogleLoginButton.test.jsx` — Asserted `filled_black` GIS button configuration.
+- `CineMate/frontend/src/styles/global.css` — Added `--font-heading` / `--font-body` tokens, typography scale, inherited form/button font rule, `.cm-nav-rail` & `.cm-composer-form` fixes, `@media (max-width: 360px)` compact rules, `.profile-tabs` horizontal scrollability, `.cm-google-btn-slot` styles, and TV Seasons & Episodes styles.
 - `CineMate/reports/presentation_readiness/VISUAL_AUDIT_REPORT.md` — This audit report.
 
 ---

@@ -495,6 +495,20 @@ def tv_details_route(tmdb_id: str):
     return success_response(data=data, message="TV details retrieved.")
 
 
+@tv_bp.get("/<tmdb_id>/seasons/<season_number>")
+@optional_auth
+@_movies_rate_limit()
+def tv_season_details_route(tmdb_id: str, season_number: str):
+    """GET /api/tv/<tmdb_id>/seasons/<season_number> - Retrieve TV season and episodes."""
+    _validate_query_params({"language"})
+    data = tmdb_service.get_tv_season_details(
+        tmdb_id,
+        season_number,
+        language=_resolve_language(),
+    )
+    return success_response(data=data, message="TV season details retrieved.")
+
+
 @tv_bp.get("/<tmdb_id>/watch-providers")
 @optional_auth
 @_movies_rate_limit()

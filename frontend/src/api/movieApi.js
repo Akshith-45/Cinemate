@@ -352,6 +352,19 @@ export function fetchTvWatchProviders(tmdbId, { country, region } = {}, options 
   });
 }
 
+export function fetchTvSeasonDetails(tmdbId, seasonNumber, { language } = {}, options = {}) {
+  const qs = buildQuery({ language });
+  return cachedMovieRequest(
+    `/tv/${encodeURIComponent(tmdbId)}/seasons/${encodeURIComponent(seasonNumber)}${qs}`,
+    {
+      cacheKey: `${getMediaKey("tv", tmdbId)}:season:${seasonNumber}${qs}`,
+      ttlMs: CATALOG_CACHE_TTL_MS,
+      timeoutMs: options.timeoutMs ?? 25000,
+      ...options,
+    }
+  );
+}
+
 /**
  * Resolve lightweight summary metadata for a card without extra HTTP calls when
  * the item was already fetched by any discovery or detail endpoint.

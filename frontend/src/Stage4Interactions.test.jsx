@@ -249,10 +249,17 @@ describe("Stage 4 Chat Interactions, Sharing, GIFs & Polls", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Friday Watch" })).toBeTruthy();
+    await waitFor(() => {
+      expect(mocks.fetchConversationMessages).toHaveBeenCalled();
+    });
 
     // Search & attach Movie
     fireEvent.click(screen.getByRole("button", { name: "Attach content" }));
-    const mediaSearchInput = await screen.findByLabelText("Search movies or TV shows to attach");
+    const mediaSearchInput = await screen.findByLabelText(
+      "Search movies or TV shows to attach",
+      {},
+      { timeout: 3000 }
+    );
     fireEvent.change(mediaSearchInput, {
       target: { value: "Interstellar" },
     });

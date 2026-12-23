@@ -311,3 +311,104 @@ def test_authenticated_personalized_tv_movie_and_mixed_recommendations(db_app, m
     assert any(item["media_type"] == "tv" and item["tmdb_id"] == 66732 for item in all_items)
     assert any(item["media_type"] == "movie" and item["tmdb_id"] == 27205 for item in all_items)
     assert all((item["media_type"], item["tmdb_id"]) != ("tv", 1399) for item in all_items)
+
+
+def test_tv_season_details_endpoint_validation_caching_and_failures(db_app, monkeypatch):
+    from app.services import tmdb_service
+    from app.utils.errors import NotFoundError
+
+    tmdb_calls = []
+
+    def fake_execute(endpoint, params, settings):
+        tmdb_calls.append((endpoint, params))
+        if endpoint == "/tv/1399/season/1":
+            return {
+                "id": 3624,
+                "name": "Season 1",
+                "season_number": 1,
+                "air_date": "2011-04-17",
+                "overview": "Trouble is brewing in the Seven Kingdoms of Westeros.",
+                "episodes": [
+                    {
+                        "id": 63056,
+                        "episode_number": 1,
+                        "name": "Winter Is Coming",
+                        "air_date": "2011-04-17",
+                        "runtime": 62,
+                        "still_path": "/winter.jpg",
+                        "overview": "Jon Arryn dies.",
+                    }
+                ],
+            }
+        if endpoint == "/tv/1399/season/0":
+            return {
+                "id": 3627,
+                "name": "Specials",
+                "season_number": 0,
+                "episodes": [
+                    {
+                        "id": 99001,
+                        "episode_number": 1,
+                        "name": "Inside Game of Thrones",
+                        "air_date": "2011-04-03",
+                        "overview": "Making of Season 1.",
+                    }
+                ],
+            }
+        if endpoint == "/tv/66732/season/1":
+            return {
+                "id": 77680,
+                "name": "Season 1",
+                "season_number": 1,
+                "air_date": "2016-07-15",
+                "episodes": [
+                    {
+                        "id": 1198665,
+                        "episode_number": 1,
+                        "name": "Chapter One: The Vanishing of Will Byers",
+                        "air_date": "2016-07-15",
+                        "runtime": 47,
+                        "still_path": "/will.jpg",
+                        "overview": "Will disappears in Hawkins.",
+                    }
+                ],
+            }
+        if endpoint == "/tv/1399/season/99":
+            raise NotFoundError(message="Requested resource was not found on TMDB.")
+        raise AssertionError(f"Unexpected endpoint: {endpoint}")
+
+    monkeypatch.setattr(tmdb_service, "_execute_tmdb_http_with_retries", fake_execute)
+    db_app.config["TMDB_ACCESS_TOKEN"] = "test-tmdb-token"
+    client = db_app.test_client()
+
+    # Valid Game of Thrones Season 1 -> 200 and cached on 2nd call
+    r1 = client.get("/api/tv/1399/seasons/1")
+    assert r1.status_code == 200
+    d1 = r1.get_json()["data"]
+    assert d1["season_number"] == 1
+    assert d1["episodes"][0]["name"] == "Winter Is Coming"
+    assert len(tmdb_calls) == 1
+
+    r1_cached = client.get("/api/tv/1399/seasons/1")
+    assert r1_cached.status_code == 200
+    assert len(tmdb_calls) == 1
+
+    # Valid Specials (Season 0)
+    r0 = client.get("/api/tv/1399/seasons/0")
+    assert r0.status_code == 200
+    assert r0.get_json()["data"]["name"] == "Specials"
+
+    # Valid second TV series (Stranger Things 66732)
+    r_st = client.get("/api/tv/66732/seasons/1")
+    assert r_st.status_code == 200
+    assert r_st.get_json()["data"]["episodes"][0]["name"] == "Chapter One: The Vanishing of Will Byers"
+
+    # Invalid season numbers & TMDB IDs -> 400
+    assert client.get("/api/tv/1399/seasons/-1").status_code == 400
+    assert client.get("/api/tv/1399/seasons/abc").status_code == 400
+    assert client.get("/api/tv/1399/seasons/201").status_code == 400
+    assert client.get("/api/tv/invalid/seasons/1").status_code == 400
+
+    # TMDB failure propagates cleanly
+    r_fail = client.get("/api/tv/1399/seasons/99")
+    assert r_fail.status_code == 404

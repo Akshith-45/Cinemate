@@ -50,6 +50,7 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
   const initializedKeyRef = useRef("");
+  const submittingRef = useRef(false);
 
   const [initializing, setInitializing] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -142,7 +143,7 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
         nonce: challenge.nonce,
         use_fedcm_for_button: true,
         callback: async (credentialResponse) => {
-          if (!active) return;
+          if (!active || submittingRef.current) return;
 
           if (!credentialResponse?.credential) {
             try {
@@ -158,6 +159,7 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
             return;
           }
 
+          submittingRef.current = true;
           setSubmitting(true);
           try {
             const authResult = await loginWithGoogle({
@@ -173,6 +175,7 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
               setChallengeVersion((v) => v + 1);
             }
           } finally {
+            submittingRef.current = false;
             if (active) {
               setSubmitting(false);
             }
@@ -182,7 +185,7 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
 
       container.innerHTML = "";
       window.google.accounts.id.renderButton(container, {
-        theme: "filled_blue",
+        theme: "filled_black",
         size: "large",
         text: "continue_with",
         shape: "rectangular",
@@ -227,14 +230,10 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
         <div
           ref={buttonRef}
           data-testid="google-signin-button"
+          className={`cm-google-btn-slot ${disabled || submitting ? "is-disabled" : ""}`}
+          aria-label="Continue with Google"
           aria-disabled={disabled || submitting}
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            opacity: disabled || submitting ? 0.6 : 1,
-            pointerEvents: disabled || submitting ? "none" : "auto",
-            minHeight: "40px",
-          }}
+          aria-busy={submitting}
         />
       </div>
       {submitting && <p className="muted" style={{ textAlign: "center" }}>Verifying Google credentials...</p>}

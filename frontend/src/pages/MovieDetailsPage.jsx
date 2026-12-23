@@ -8,6 +8,7 @@ import {
   fetchMovieWatchProviders,
   fetchSimilarMovies,
   fetchTvDetails,
+  fetchTvSeasonDetails,
   fetchTvWatchProviders,
   getTmdbImageUrl,
   peekIntelligentSimilar,
@@ -23,6 +24,8 @@ import UnifiedRecommendationSkeleton from "../components/UnifiedRecommendationSk
 import { useAuth } from "../context/AuthContext";
 import { formatLongDate } from "../utils/dateFormat";
 import { COMMON_REGIONS, DEFAULT_COUNTRY, resolvePreferredCountry } from "../utils/regionConfig";
+
+const EPISODES_PAGE_SIZE = 50;
 
 const UNRELEASED_STATUSES = new Set([
   "planned",
@@ -283,10 +286,20 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   const [reloadCount, setReloadCount] = useState(0);
   const [recRetryCount, setRecRetryCount] = useState(0);
   const [watchRetryCount, setWatchRetryCount] = useState(0);
+  const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(null);
+  const [seasonRetryCount, setSeasonRetryCount] = useState(0);
+  const [visibleEpisodeCount, setVisibleEpisodeCount] = useState(EPISODES_PAGE_SIZE);
+  const [seasonDetails, setSeasonDetails] = useState({
+    loading: false,
+    error: "",
+    data: null,
+    seasonNumber: null,
+  });
   const [collectionModalOpen, setCollectionModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const recSeqRef = useRef(0);
   const watchSeqRef = useRef(0);
+  const seasonSeqRef = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -473,6 +486,69 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
   }, [tmdbId, resolvedMediaType, reloadCount]);
 
   useEffect(() => {
+    setSelectedSeasonNumber(null);
+    setSeasonDetails({ loading: false, error: "", data: null, seasonNumber: null });
+  }, [tmdbId, resolvedMediaType]);
+
+  useEffect(() => {
+    if (resolvedMediaType !== "tv" || !movie) return;
+    const rawSeasons = Array.isArray(movie.seasons) ? movie.seasons : [];
+    if (rawSeasons.length === 0) return;
+
+    const hasSelected =
+      selectedSeasonNumber !== null &&
+      rawSeasons.some((s) => Number(s?.season_number) === Number(selectedSeasonNumber));
+    if (hasSelected) return;
+
+    const regular = rawSeasons
+      .filter((s) => Number(s?.season_number) > 0)
+      .sort((a, b) => Number(a.season_number) - Number(b.season_number));
+    const defaultSeason = regular[0] || rawSeasons[0];
+    if (defaultSeason && typeof defaultSeason.season_number === "number") {
+      setSelectedSeasonNumber(defaultSeason.season_number);
+    }
+  }, [resolvedMediaType, movie, selectedSeasonNumber]);
+
+  useEffect(() => {
+    if (resolvedMediaType !== "tv" || selectedSeasonNumber === null || !tmdbId) return;
+    const controller = new AbortController();
+    const seq = ++seasonSeqRef.current;
+    const forceRefresh = seasonRetryCount > 0;
+    setVisibleEpisodeCount(EPISODES_PAGE_SIZE);
+
+    setSeasonDetails((prev) => ({
+      loading: true,
+      error: "",
+      data: prev.seasonNumber === selectedSeasonNumber ? prev.data : null,
+      seasonNumber: selectedSeasonNumber,
+    }));
+
+    fetchTvSeasonDetails(tmdbId, selectedSeasonNumber, {}, { signal: controller.signal, forceRefresh })
+      .then((res) => {
+        if (controller.signal.aborted || seasonSeqRef.current !== seq) return;
+        setSeasonDetails({
+          loading: false,
+          error: "",
+          data: res?.data || null,
+          seasonNumber: selectedSeasonNumber,
+        });
+      })
+      .catch((err) => {
+        if (err?.name === "AbortError" || controller.signal.aborted || seasonSeqRef.current !== seq) {
+          return;
+        }
+        setSeasonDetails({
+          loading: false,
+          error: err?.message || "Failed to load episodes for this season.",
+          data: null,
+          seasonNumber: selectedSeasonNumber,
+        });
+      });
+
+    return () => controller.abort();
+  }, [resolvedMediaType, tmdbId, selectedSeasonNumber, seasonRetryCount]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const requestedRegion = watchRegion || resolvePreferredCountry(user);
     const watchTargetKey = `${resolvedMediaType}:${tmdbId}:${requestedRegion}`;
@@ -620,6 +696,29 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
       : (credits.crew || []).filter((member) => member.job === "Director");
   const topCast = (credits.cast || []).slice(0, 12);
   const trailer = selectTrailer(videos);
+  const rawSeasons = resolvedMediaType === "tv" && Array.isArray(movie.seasons) ? movie.seasons : [];
+  const sortedSeasons = [...rawSeasons].sort((a, b) => {
+    const aNum = Number(a?.season_number ?? 0);
+    const bNum = Number(b?.season_number ?? 0);
+    if (aNum === 0 && bNum !== 0) return 1;
+    if (bNum === 0 && aNum !== 0) return -1;
+    return aNum - bNum;
+  });
+  const totalSeasonsCount =
+    typeof movie.number_of_seasons === "number"
+      ? movie.number_of_seasons
+      : sortedSeasons.filter((s) => Number(s?.season_number) > 0).length;
+  const totalEpisodesCount =
+    typeof movie.number_of_episodes === "number"
+      ? movie.number_of_episodes
+      : sortedSeasons.reduce((sum, s) => sum + (Number(s?.episode_count) || 0), 0);
+  const activeSeasonMeta =
+    sortedSeasons.find((s) => Number(s?.season_number) === Number(selectedSeasonNumber)) || null;
+  const episodesList = Array.isArray(seasonDetails.data?.episodes)
+    ? seasonDetails.data.episodes
+    : [];
+  const visibleEpisodes = episodesList.slice(0, visibleEpisodeCount);
+  const remainingEpisodesCount = Math.max(0, episodesList.length - visibleEpisodes.length);
   const { categories, attribution, sourcesUsed } = watchData;
   const hasAnyProviders = watchData.totalCount > 0;
   const watchmodeUsed = Boolean(
@@ -686,6 +785,17 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
                     <polyline points="12 6 12 12 16 14" />
                   </svg>
                   <span>{formatRuntime(runtimeMinutes)}</span>
+                </span>
+              )}
+
+              {resolvedMediaType === "tv" && (totalSeasonsCount > 0 || totalEpisodesCount > 0) && (
+                <span className="details-meta-pill" data-testid="tv-seasons-summary-pill">
+                  <span>
+                    {totalSeasonsCount} {totalSeasonsCount === 1 ? "Season" : "Seasons"}
+                    {totalEpisodesCount > 0
+                      ? ` · ${totalEpisodesCount} ${totalEpisodesCount === 1 ? "Episode" : "Episodes"}`
+                      : ""}
+                  </span>
                 </span>
               )}
 
@@ -905,6 +1015,198 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
           </div>
         )}
       </section>
+
+      {resolvedMediaType === "tv" && (
+        <section className="card stack" aria-label="Seasons and Episodes" data-testid="tv-seasons-section">
+          <div className="section-header">
+            <div>
+              <h2>Seasons &amp; Episodes</h2>
+              <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+                {totalSeasonsCount} {totalSeasonsCount === 1 ? "Season" : "Seasons"} ·{" "}
+                {totalEpisodesCount} {totalEpisodesCount === 1 ? "Episode" : "Episodes"}
+              </p>
+            </div>
+          </div>
+
+          {sortedSeasons.length === 0 ? (
+            <p className="muted">No season information is available for this series.</p>
+          ) : (
+            <>
+              <div className="seasons-grid" role="tablist" aria-label="Select season">
+                {sortedSeasons.map((season) => {
+                  const sNum = Number(season.season_number);
+                  const isSpecials = sNum === 0;
+                  const isActive = Number(selectedSeasonNumber) === sNum;
+                  const seasonPoster = getTmdbImageUrl(season.poster_path, "w185");
+                  const seasonTitle = season.name || (isSpecials ? "Specials" : `Season ${sNum}`);
+                  const epCount = Number(season.episode_count) || 0;
+                  const airDateLabel = season.air_date
+                    ? formatLongDate(season.air_date, "")
+                    : "";
+
+                  return (
+                    <button
+                      key={season.id ?? `season-${sNum}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`season-card ${isActive ? "is-active" : ""} ${isSpecials ? "is-specials" : ""}`}
+                      onClick={() => {
+                        setSeasonRetryCount(0);
+                        setSelectedSeasonNumber(sNum);
+                      }}
+                    >
+                      {seasonPoster ? (
+                        <img
+                          src={seasonPoster}
+                          alt={seasonTitle}
+                          className="season-card-poster"
+                          width="56"
+                          height="84"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="season-card-poster season-card-poster-fallback" aria-hidden="true">
+                          {isSpecials ? "SP" : `S${sNum}`}
+                        </div>
+                      )}
+                      <div className="season-card-body">
+                        <div className="season-card-title-row">
+                          <strong className="season-card-title">{seasonTitle}</strong>
+                          {isSpecials && <span className="badge badge-neutral">Specials</span>}
+                        </div>
+                        <span className="muted season-card-meta">
+                          {epCount} {epCount === 1 ? "episode" : "episodes"}
+                          {airDateLabel ? ` · ${airDateLabel}` : ""}
+                        </span>
+                        {season.overview && (
+                          <p className="muted season-card-overview">{season.overview}</p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeSeasonMeta && (
+                <div className="episodes-panel stack">
+                  <div className="section-header">
+                    <div>
+                      <h3>
+                        {activeSeasonMeta.name ||
+                          (Number(activeSeasonMeta.season_number) === 0
+                            ? "Specials"
+                            : `Season ${activeSeasonMeta.season_number}`)}
+                      </h3>
+                      {activeSeasonMeta.overview && (
+                        <p className="muted" style={{ margin: "0.25rem 0 0" }}>
+                          {activeSeasonMeta.overview}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {seasonDetails.loading && (
+                    <div className="episodes-list" aria-busy="true" aria-label="Loading episodes">
+                      {Array.from({ length: 3 }).map((_, idx) => (
+                        <div
+                          key={idx}
+                          className="episode-card skeleton-pill"
+                          style={{ height: "5.5rem", width: "100%" }}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {!seasonDetails.loading && seasonDetails.error && (
+                    <div className="alert alert-error section-error" role="alert">
+                      <span>{seasonDetails.error}</span>
+                      <button
+                        type="button"
+                        className="button button-secondary button-sm"
+                        onClick={() => setSeasonRetryCount((c) => c + 1)}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                  {!seasonDetails.loading && !seasonDetails.error && episodesList.length === 0 && (
+                    <p className="muted">No episodes listed for this season yet.</p>
+                  )}
+
+                  {!seasonDetails.loading && !seasonDetails.error && episodesList.length > 0 && (
+                    <>
+                      <div className="episodes-list">
+                        {visibleEpisodes.map((ep) => {
+                        const stillUrl = getTmdbImageUrl(ep.still_path, "w300");
+                        const epDate = ep.air_date ? formatLongDate(ep.air_date, "") : "";
+                        const epRuntime =
+                          typeof ep.runtime === "number" && ep.runtime > 0
+                            ? formatRuntime(ep.runtime)
+                            : "";
+                        return (
+                          <article
+                            key={ep.id ?? `ep-${ep.episode_number}`}
+                            className="episode-card"
+                          >
+                            {stillUrl ? (
+                              <img
+                                src={stillUrl}
+                                alt={ep.name || `Episode ${ep.episode_number}`}
+                                className="episode-still"
+                                width="160"
+                                height="90"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="episode-still episode-still-fallback" aria-hidden="true">
+                                E{ep.episode_number}
+                              </div>
+                            )}
+                            <div className="episode-body">
+                              <div className="episode-header">
+                                <span className="badge badge-neutral">
+                                  E{ep.episode_number}
+                                </span>
+                                <strong className="episode-title">
+                                  {ep.name || `Episode ${ep.episode_number}`}
+                                </strong>
+                              </div>
+                              {(epDate || epRuntime) && (
+                                <div className="muted episode-meta">
+                                  {[epDate, epRuntime].filter(Boolean).join(" · ")}
+                                </div>
+                              )}
+                              <p className="muted episode-overview">
+                                {ep.overview || "No episode synopsis available."}
+                              </p>
+                            </div>
+                          </article>
+                        );
+                      })}
+                      </div>
+                      {remainingEpisodesCount > 0 && (
+                        <div>
+                          <button
+                            type="button"
+                            className="button button-secondary"
+                            onClick={() =>
+                              setVisibleEpisodeCount((count) => count + EPISODES_PAGE_SIZE)
+                            }
+                          >
+                            Show More Episodes ({remainingEpisodesCount} remaining)
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {intelligentSimilar.loading &&
       (intelligentSimilar.sourceKey !== currentSourceKey || intelligentSimilar.items.length === 0) ? (
