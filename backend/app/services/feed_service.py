@@ -73,7 +73,12 @@ def get_social_feed(
 
     try:
         db = mongo.get_db()
-        following_oids = [oid for oid in list_following_user_ids(v_oid) if oid != v_oid]
+        from app.models.block_model import list_blocked_user_ids
+
+        blocked_ids = list_blocked_user_ids(v_oid)
+        following_oids = [
+            oid for oid in list_following_user_ids(v_oid) if oid != v_oid and oid not in blocked_ids
+        ]
         if not following_oids:
             return {
                 "items": [],

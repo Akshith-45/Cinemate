@@ -151,6 +151,11 @@ def follow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
             errors={"target_user_id": "Self-follow is not allowed."},
         )
 
+    from app.models.block_model import is_blocked_between
+
+    if is_blocked_between(f_oid, t_oid):
+        raise AuthorizationError(message="You cannot follow this user.", code="USER_BLOCKED")
+
     db = mongo.get_db()
     target_user = db[USER_COLLECTION].find_one({"_id": t_oid})
     if not target_user or target_user.get("account_status", "active") != "active":
@@ -286,6 +291,10 @@ def accept_follow_request(target_user_id: Any, requester_id: Any) -> dict[str, A
     """Accept an incoming follow request, creating the follow relationship and notifying requester."""
     t_oid = _coerce_oid(target_user_id, "target_user_id")
     r_oid = _coerce_oid(requester_id, "requester_id")
+    from app.models.block_model import is_blocked_between
+
+    if is_blocked_between(t_oid, r_oid):
+        raise AuthorizationError(message="Cannot accept follow request from a blocked user.", code="USER_BLOCKED")
     accepted = accept_follow_request_record(t_oid, r_oid)
     if not accepted:
         raise NotFoundError(message="Follow request not found.", code="FOLLOW_REQUEST_NOT_FOUND")
@@ -351,6 +360,10 @@ def list_followers(
     if not target_user:
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
     if str(v_oid) != str(t_oid):
+        from app.models.block_model import is_blocked_between
+
+        if is_blocked_between(v_oid, t_oid):
+            raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
         if _is_private_profile(target_user) and not is_following_user(v_oid, t_oid):
             raise AuthorizationError(
                 message="This user's profile is private.",
@@ -424,6 +437,10 @@ def list_following(
     if not target_user:
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
     if str(v_oid) != str(t_oid):
+        from app.models.block_model import is_blocked_between
+
+        if is_blocked_between(v_oid, t_oid):
+            raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
         if _is_private_profile(target_user) and not is_following_user(v_oid, t_oid):
             raise AuthorizationError(
                 message="This user's profile is private.",
@@ -493,8 +510,11 @@ def search_users(
 
     try:
         db = mongo.get_db()
+        from app.models.block_model import list_blocked_user_ids
+
+        blocked_oids = list(list_blocked_user_ids(v_oid))
         mongo_query: dict[str, Any] = {
-            "_id": {"$ne": v_oid},
+            "_id": {"$nin": [v_oid, *blocked_oids]},
             "account_status": "active",
             "role": {"$nin": ["admin", "system"]},
         }
@@ -549,8 +569,11 @@ def get_suggested_friends(viewer_id: Any, *, limit: Any = 12) -> dict[str, Any]:
 
     try:
         db = mongo.get_db()
+        from app.models.block_model import list_blocked_user_ids
+
         following_oids = list_following_user_ids(v_oid)
-        excluded = [v_oid, *following_oids]
+        blocked_oids = list(list_blocked_user_ids(v_oid))
+        excluded = [v_oid, *following_oids, *blocked_oids]
         candidates = list(
             db[USER_COLLECTION]
             .find(
@@ -594,3 +617,98 @@ def get_suggested_friends(viewer_id: Any, *, limit: Any = 12) -> dict[str, Any]:
             status_code=503,
             code="DATABASE_UNAVAILABLE",
         ) from exc
+
+
+def block_user(blocker_id: Any, target_user_id: Any, *, reason: str = "") -> dict[str, Any]:
+    """Block target_user_id, sever existing follows/requests, and restrict direct messaging."""
+    from app.models.block_model import create_block_record
+    from app.models.conversation_model import CONVERSATIONS_COLLECTION, build_direct_key
+    from app.models.follow_model import FOLLOW_REQUESTS_COLLECTION, USER_FOLLOWS_COLLECTION
+
+    b_oid = _coerce_oid(blocker_id, "blocker_id")
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    if b_oid == t_oid:
+        raise ValidationError(message="You cannot block yourself.")
+
+    db = mongo.get_db()
+    target_user = db[USER_COLLECTION].find_one({"_id": t_oid})
+    if not target_user:
+        raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
+
+    record = create_block_record(b_oid, t_oid, reason=reason)
+
+    # Sever follow relationships and pending requests in both directions
+    db[USER_FOLLOWS_COLLECTION].delete_many(
+        {
+            "$or": [
+                {"follower_id": b_oid, "following_id": t_oid},
+                {"follower_id": t_oid, "following_id": b_oid},
+            ]
+        }
+    )
+    db[FOLLOW_REQUESTS_COLLECTION].delete_many(
+        {
+            "$or": [
+                {"requester_id": b_oid, "target_user_id": t_oid},
+                {"requester_id": t_oid, "target_user_id": b_oid},
+            ]
+        }
+    )
+
+    # Restrict any existing 1:1 direct conversation between the two users
+    direct_key = build_direct_key(b_oid, t_oid)
+    db[CONVERSATIONS_COLLECTION].update_many(
+        {"conversation_type": "direct", "direct_key": direct_key, "request_status": "pending"},
+        {"$set": {"request_status": "declined", "responded_by": b_oid}},
+    )
+
+    return {
+        "blocked": True,
+        "target_user_id": str(t_oid),
+        "block": record,
+    }
+
+
+def unblock_user(blocker_id: Any, target_user_id: Any) -> dict[str, Any]:
+    """Remove an existing block created by blocker_id."""
+    from app.models.block_model import delete_block_record
+
+    b_oid = _coerce_oid(blocker_id, "blocker_id")
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    removed = delete_block_record(b_oid, t_oid)
+    return {
+        "blocked": False,
+        "unblocked": removed,
+        "target_user_id": str(t_oid),
+    }
+
+
+def list_blocked_users(blocker_id: Any) -> dict[str, Any]:
+    """Return users currently blocked by blocker_id."""
+    from app.models.block_model import list_blocks_by_user
+
+    b_oid = _coerce_oid(blocker_id, "blocker_id")
+    blocks = list_blocks_by_user(b_oid)
+    if not blocks:
+        return {"items": [], "total": 0}
+
+    target_oids = [_coerce_oid(b["blocked_id"], "blocked_id") for b in blocks]
+    db = mongo.get_db()
+    user_docs = list(db[USER_COLLECTION].find({"_id": {"$in": target_oids}}))
+    users_by_id = {str(u["_id"]): u for u in user_docs}
+
+    items = []
+    for b in blocks:
+        u_doc = users_by_id.get(b["blocked_id"])
+        if not u_doc:
+            continue
+        items.append(
+            {
+                "id": str(u_doc["_id"]),
+                "username": u_doc.get("username"),
+                "display_name": u_doc.get("display_name"),
+                "avatar_url": u_doc.get("avatar_url"),
+                "blocked_at": b["created_at"].isoformat() if hasattr(b.get("created_at"), "isoformat") else b.get("created_at"),
+            }
+        )
+    return {"items": items, "total": len(items)}

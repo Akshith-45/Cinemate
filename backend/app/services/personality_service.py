@@ -12,6 +12,7 @@ from app.models.movie_feature_model import get_movie_features_batch
 from app.models.review_model import list_reviews
 from app.models.user_movie_state_model import list_user_movie_states
 from app.services import taste_profile_service
+from app.services.gist_prompt_service import sanitize_review_text_for_gist
 from app.utils.validators import validate_object_id
 
 _MAINSTREAM_POPULARITY_THRESHOLD: float = 60.0
@@ -186,11 +187,11 @@ def build_personality_evidence(user_id: Any) -> dict[str, Any]:
             watchlist_titles.append(wl_title)
 
     sample_reviews: list[dict[str, Any]] = []
-    for rev in reviews[:3]:
-        if not isinstance(rev, dict):
+    for rev in reviews:
+        if not isinstance(rev, dict) or rev.get("contains_spoilers"):
             continue
-        rev_title = str(rev.get("title") or "").strip()
-        snippet = " ".join(str(rev.get("body") or "").split())[:140]
+        rev_title = sanitize_review_text_for_gist(rev.get("title") or "")
+        snippet = sanitize_review_text_for_gist(rev.get("body") or "")[:140]
         if not rev_title and not snippet:
             continue
         sample_reviews.append({
@@ -198,6 +199,8 @@ def build_personality_evidence(user_id: Any) -> dict[str, Any]:
             "snippet": snippet,
             "verdict": str(rev.get("verdict_label") or rev.get("verdict_id") or "").strip(),
         })
+        if len(sample_reviews) >= 3:
+            break
 
     total_pop_classified = mainstream_count + niche_count
     mainstream_ratio = round(mainstream_count / total_pop_classified, 4) if total_pop_classified > 0 else 0.0

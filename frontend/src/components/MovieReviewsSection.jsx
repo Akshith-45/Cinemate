@@ -5,10 +5,14 @@ import {
   deleteReview,
   fetchMediaReviews,
   likeReview,
+  removeMediaVerdict,
+  submitMediaVerdict,
   unlikeReview,
   updateReview,
 } from "../api/reviewApi";
 import { useAuth } from "../context/AuthContext";
+import { useOptionalToast } from "../context/ToastContext";
+import CommunityVerdictChart from "./CommunityVerdictChart";
 import ReviewCommentsModal from "./ReviewCommentsModal";
 import ReviewFormModal from "./ReviewFormModal";
 import VerdictBadge from "./VerdictBadge";
@@ -16,6 +20,49 @@ import { formatNumericDate } from "../utils/dateFormat";
 
 function formatDate(iso) {
   return formatNumericDate(iso, "");
+}
+
+function getAuthorDisplayName(author) {
+  if (!author) return "RAID Member";
+  return author.display_name || (author.username ? `@${author.username}` : "RAID Member");
+}
+
+function getAuthorInitials(author) {
+  const raw = String(author?.display_name || author?.username || "R").trim();
+  const parts = raw.replace(/^@/, "").split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return (parts[0]?.slice(0, 2) || "R").toUpperCase();
+}
+
+function ReviewAuthorAvatar({ author }) {
+  const [imgError, setImgError] = useState(false);
+  const avatarUrl = String(author?.profile_picture_url || "").trim();
+  const displayName = getAuthorDisplayName(author);
+
+  if (avatarUrl && !imgError) {
+    return (
+      <img
+        key={avatarUrl}
+        src={avatarUrl}
+        alt={`${displayName} avatar`}
+        className="review-author-avatar"
+        loading="lazy"
+        onError={() => setImgError(true)}
+      />
+    );
+  }
+
+  return (
+    <span
+      className="review-author-avatar review-author-avatar-fallback"
+      aria-hidden="true"
+      data-testid="review-author-avatar-fallback"
+    >
+      {getAuthorInitials(author)}
+    </span>
+  );
 }
 
 export default function MovieReviewsSection({
@@ -27,8 +74,12 @@ export default function MovieReviewsSection({
   initialCommentsReviewId = "",
 }) {
   const { user, isAuthenticated } = useAuth();
+  const { toastSuccess, toastError } = useOptionalToast();
   const [reviews, setReviews] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [verdictSummary, setVerdictSummary] = useState(null);
+  const [verdictBusy, setVerdictBusy] = useState(false);
+  const [revealedSpoilers, setRevealedSpoilers] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -49,6 +100,9 @@ export default function MovieReviewsSection({
       );
       setReviews(res?.data?.items || []);
       setTotalCount(res?.data?.total_count || 0);
+      if (res?.data?.verdict_summary) {
+        setVerdictSummary(res.data.verdict_summary);
+      }
     } catch (err) {
       setError(err.message || "Unable to load reviews.");
     } finally {
@@ -73,21 +127,26 @@ export default function MovieReviewsSection({
     setSubmitting(true);
     setFormError("");
     try {
-      if (editingReview) {
+      const isEditing = Boolean(editingReview);
+      if (isEditing) {
         await updateReview(editingReview.id, payload);
       } else {
         await createReview(tmdbId, { ...payload, media_type: mediaType });
       }
       setFormOpen(false);
       setEditingReview(null);
+      toastSuccess(isEditing ? "Review updated!" : "Review published!");
       await loadReviews({ forceRefresh: true });
     } catch (err) {
       const msg = err?.message || "Unable to save review.";
       if (err?.status === 409 || /already reviewed/i.test(msg)) {
         await loadReviews({ forceRefresh: true });
-        setFormError("You already have an active review for this title. Edit your existing review instead.");
+        const conflictMsg = "You already have an active review for this title. Edit your existing review instead.";
+        setFormError(conflictMsg);
+        toastError(conflictMsg);
       } else {
         setFormError(msg);
+        toastError(msg);
       }
     } finally {
       setSubmitting(false);
@@ -126,8 +185,36 @@ export default function MovieReviewsSection({
     }
   }
 
+  async function handleVerdictVote(verdictId, alreadySelected) {
+    if (!isAuthenticated || isUpcoming || verdictBusy) return;
+    setVerdictBusy(true);
+    try {
+      const res = alreadySelected
+        ? await removeMediaVerdict(tmdbId, { media_type: mediaType })
+        : await submitMediaVerdict(tmdbId, { media_type: mediaType, verdict_id: verdictId });
+      if (res?.data?.verdict_summary) {
+        setVerdictSummary(res.data.verdict_summary);
+      }
+      toastSuccess(alreadySelected ? "Verdict removed." : "Verdict saved.");
+    } catch (err) {
+      toastError(err?.message || "Unable to update verdict.");
+    } finally {
+      setVerdictBusy(false);
+    }
+  }
+
   return (
-    <section className="card stack">
+    <section className="card stack" aria-label="Community Verdict and User Reviews">
+      <CommunityVerdictChart
+        summary={verdictSummary}
+        isAuthenticated={isAuthenticated}
+        isUpcoming={isUpcoming}
+        busy={verdictBusy}
+        onVote={handleVerdictVote}
+      />
+
+      <hr className="cm-verdict-divider" />
+
       <div className="section-header">
         <div>
           <h2>Reviews ({totalCount})</h2>
@@ -183,27 +270,54 @@ export default function MovieReviewsSection({
         <div className="stack-sm">
           {reviews.map((review) => {
             const isOwn = user?.id && user.id === review.user_id;
+            const authorName = getAuthorDisplayName(review.author);
+            const authorProfilePath = review.author?.id ? `/users/${review.author.id}` : null;
             return (
               <article key={review.id} className="media-review-item stack-sm">
-                <div className="section-header">
+                <div className="review-card-header">
                   <div className="review-author-row">
-                    {review.author?.id ? (
-                      <Link to={`/users/${review.author.id}`} className="review-author-link">
-                        <strong>
-                          {review.author.display_name ||
-                            (review.author.username ? `@${review.author.username}` : "RAID Member")}
-                        </strong>
+                    {authorProfilePath ? (
+                      <Link
+                        to={authorProfilePath}
+                        className="review-author-avatar-link"
+                        aria-label={`View ${authorName}'s profile`}
+                      >
+                        <ReviewAuthorAvatar author={review.author} />
                       </Link>
                     ) : (
-                      <strong>RAID Member</strong>
+                      <ReviewAuthorAvatar author={review.author} />
                     )}
-                    <span className="muted">{formatDate(review.created_at)}</span>
+                    <div className="review-author-meta">
+                      {authorProfilePath ? (
+                        <Link to={authorProfilePath} className="review-author-link">
+                          <strong>{authorName}</strong>
+                        </Link>
+                      ) : (
+                        <strong>{authorName}</strong>
+                      )}
+                      <span className="muted review-author-date">{formatDate(review.created_at)}</span>
+                    </div>
                   </div>
                   <VerdictBadge verdict={review.verdict} verdictId={review.verdict_id} />
                 </div>
 
                 {review.title && <h3 className="review-headline">{review.title}</h3>}
-                <p className="review-text">{review.body}</p>
+                {review.contains_spoilers && !revealedSpoilers[review.id] ? (
+                  <div className="review-spoiler-box">
+                    <span>This review contains spoilers.</span>
+                    <button
+                      type="button"
+                      className="button button-secondary button-sm"
+                      onClick={() =>
+                        setRevealedSpoilers((prev) => ({ ...prev, [review.id]: true }))
+                      }
+                    >
+                      Reveal Spoiler
+                    </button>
+                  </div>
+                ) : (
+                  <p className="review-text">{review.body}</p>
+                )}
 
                 <div className="review-card-actions">
                   <button

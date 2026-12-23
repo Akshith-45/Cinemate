@@ -215,3 +215,61 @@ def test_wrapped_leap_year_boundaries_same_day_streak_missing_metadata_and_cache
     )
     res_after_remove = client.get(f"/api/wrapped?period=year&year={now_year}")
     assert res_after_remove.status_code == 200
+
+
+def test_wrapped_reads_nested_gist_personality_and_handles_missing_gist(db_app, monkeypatch):
+    from bson import ObjectId
+    from app.extensions import mongo
+    from app.models.user_model import USER_COLLECTION, utc_now
+    from app.services import ai_gist_service, wrapped_service
+
+    with db_app.app_context():
+        uid = ObjectId()
+        now = utc_now()
+        mongo.get_db()[USER_COLLECTION].insert_one(
+            {
+                "_id": uid,
+                "email": "wrapped_gist@example.com",
+                "username": "wrapped_gist",
+                "display_name": "Wrapped Gist",
+                "account_status": "active",
+                "created_at": now,
+                "updated_at": now,
+            }
+        )
+
+        # 1. Populated nested gist object
+        monkeypatch.setattr(
+            ai_gist_service,
+            "get_or_generate_gist",
+            lambda *_args, **_kwargs: {
+                "confidence": 0.85,
+                "insufficient_activity": False,
+                "gist": {
+                    "headline": "Certified Sci-Fi Menace",
+                    "verdict_line": "No cap, blud lives in IMAX.",
+                    "observations": ["Obs 1", "Obs 2", "Obs 3", "Obs 4"],
+                },
+            },
+        )
+        wrapped_service.invalidate_user_wrapped_cache(uid)
+        populated = wrapped_service.build_user_wrapped(uid, period="year")
+        assert populated["personality"]["title"] == "Certified Sci-Fi Menace"
+        assert populated["personality"]["punchline"] == "No cap, blud lives in IMAX."
+        assert populated["personality"]["allegations"] == ["Obs 1", "Obs 2", "Obs 3"]
+        assert populated["personality"]["confidence"] == 0.85
+        assert populated["personality"]["insufficient_activity"] is False
+
+        # 2. Missing / empty gist object
+        monkeypatch.setattr(
+            ai_gist_service,
+            "get_or_generate_gist",
+            lambda *_args, **_kwargs: {},
+        )
+        wrapped_service.invalidate_user_wrapped_cache(uid)
+        missing = wrapped_service.build_user_wrapped(uid, period="year")
+        assert missing["personality"]["title"] == ""
+        assert missing["personality"]["punchline"] == ""
+        assert missing["personality"]["allegations"] == []
+        assert missing["personality"]["confidence"] == 0.0
+        assert missing["personality"]["insufficient_activity"] is True

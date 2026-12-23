@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchActiveVerdicts } from "../api/reviewApi";
 
 export default function ReviewFormModal({
@@ -11,6 +11,7 @@ export default function ReviewFormModal({
   onClose,
   onSubmit,
 }) {
+  const textareaRef = useRef(null);
   const [verdicts, setVerdicts] = useState([]);
   const [verdictsLoading, setVerdictsLoading] = useState(false);
   const [verdictId, setVerdictId] = useState("");
@@ -18,6 +19,28 @@ export default function ReviewFormModal({
   const [body, setBody] = useState("");
   const [containsSpoilers, setContainsSpoilers] = useState(false);
   const [localError, setLocalError] = useState("");
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !submitting) {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    const focusTimer = window.setTimeout(() => {
+      textareaRef.current?.focus({ preventScroll: true });
+    }, 0);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, submitting, onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -77,83 +100,102 @@ export default function ReviewFormModal({
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Review editor">
-      <form className="modal-panel card stack" onSubmit={handleSubmit}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Review editor"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !submitting) {
+          onClose?.();
+        }
+      }}
+    >
+      <form className="modal-panel cm-review-modal card stack" onSubmit={handleSubmit}>
         <div className="section-header">
           <h2>{mode === "edit" ? "Edit Review" : `Review ${mediaTitle || "Title"}`}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label="Close"
+          >
             &times;
           </button>
         </div>
 
-        {(localError || error) && (
-          <div className="alert alert-error" role="alert">
-            {localError || error}
-          </div>
-        )}
-
-        <div className="field">
-          <span>Verdict</span>
-          {verdictsLoading ? (
-            <small className="muted">Loading verdicts...</small>
-          ) : verdicts.length === 0 ? (
-            <small className="muted">No verdict options available right now.</small>
-          ) : (
-            <div className="verdict-picker-grid">
-              {verdicts.map((v) => {
-                const selected = verdictId === v.verdict_id;
-                return (
-                  <button
-                    key={v.verdict_id}
-                    type="button"
-                    className={`verdict-option ${selected ? "is-selected" : ""}`}
-                    onClick={() => setVerdictId(v.verdict_id)}
-                    title={v.description || v.name}
-                  >
-                    {v.emoji && <span aria-hidden="true">{v.emoji}</span>}
-                    <span>{v.name}</span>
-                    {v.is_active === false && <small className="muted">(Archived)</small>}
-                  </button>
-                );
-              })}
+        <div className="modal-body stack">
+          {(localError || error) && (
+            <div className="alert alert-error" role="alert">
+              {localError || error}
             </div>
           )}
+
+          <div className="field">
+            <span>Verdict</span>
+            {verdictsLoading ? (
+              <small className="muted">Loading verdicts...</small>
+            ) : verdicts.length === 0 ? (
+              <small className="muted">No verdict options available right now.</small>
+            ) : (
+              <div className="verdict-picker-grid">
+                {verdicts.map((v) => {
+                  const selected = verdictId === v.verdict_id;
+                  return (
+                    <button
+                      key={v.verdict_id}
+                      type="button"
+                      className={`verdict-option ${selected ? "is-selected" : ""}`}
+                      onClick={() => setVerdictId(v.verdict_id)}
+                      title={v.description || v.name}
+                    >
+                      {v.emoji && <span aria-hidden="true">{v.emoji}</span>}
+                      <span>{v.name}</span>
+                      {v.is_active === false && <small className="muted">(Archived)</small>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <label className="field">
+            <span>Headline (optional)</span>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={120}
+              placeholder="Summarize your take in a few words..."
+            />
+          </label>
+
+          <label className="field">
+            <span>Your Review</span>
+            <textarea
+              ref={textareaRef}
+              rows={5}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              maxLength={5000}
+              placeholder="Share what worked, what didn't, and who it's for..."
+              required
+            />
+          </label>
+
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={containsSpoilers}
+              onChange={(e) => setContainsSpoilers(e.target.checked)}
+            />
+            <span>Contains spoilers</span>
+          </label>
         </div>
 
-        <label className="field">
-          <span>Headline (optional)</span>
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={120}
-            placeholder="Summarize your take in a few words..."
-          />
-        </label>
-
-        <label className="field">
-          <span>Your Review</span>
-          <textarea
-            rows={5}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            maxLength={5000}
-            placeholder="Share what worked, what didn't, and who it's for..."
-            required
-          />
-        </label>
-
-        <label className="checkbox-field">
-          <input
-            type="checkbox"
-            checked={containsSpoilers}
-            onChange={(e) => setContainsSpoilers(e.target.checked)}
-          />
-          <span>Contains spoilers</span>
-        </label>
-
         <div className="modal-actions">
-          <button type="button" className="button button-secondary" onClick={onClose}>
+          <button type="button" className="button button-secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </button>
           <button type="submit" className="button" disabled={submitting}>

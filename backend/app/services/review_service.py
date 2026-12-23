@@ -15,6 +15,7 @@ from app.models import (
     count_review_comments,
     count_reviews,
     create_review as create_review_record,
+    get_active_user_review,
     get_review_by_id,
     get_user_liked_review_ids,
     get_verdict_by_id,
@@ -222,6 +223,11 @@ def is_review_visible_to_viewer(
     """Check whether a review author's privacy settings allow viewer access."""
     if viewer_user_id is not None and str(viewer_user_id) == str(author_user_id):
         return True
+    if viewer_user_id is not None:
+        from app.models.block_model import is_blocked_between
+
+        if is_blocked_between(viewer_user_id, author_user_id):
+            return False
     if author_doc is None:
         return True
     if author_doc.get("account_status", "active") != "active":
@@ -304,6 +310,13 @@ def create_review(
         raise
 
     _sync_taste_profile_after_review(uid, tid, mtype)
+    if created.get("verdict_id"):
+        try:
+            from app.models.user_movie_state_model import upsert_user_movie_state
+
+            upsert_user_movie_state(uid, tid, media_type=mtype, updates={"verdict_id": created["verdict_id"]})
+        except Exception:
+            pass
     try:
         from app.services import achievement_service, challenge_service
 
@@ -352,6 +365,18 @@ def update_review(
         update_kwargs["verdict_id"] = updates["verdict_id"]
 
     updated = update_review_record(rid, **update_kwargs)
+    if "verdict_id" in update_kwargs:
+        try:
+            from app.models.user_movie_state_model import upsert_user_movie_state
+
+            upsert_user_movie_state(
+                uid,
+                int(updated["tmdb_id"]),
+                media_type=updated["media_type"],
+                updates={"verdict_id": updated.get("verdict_id")},
+            )
+        except Exception:
+            pass
     _sync_taste_profile_after_review(uid, int(updated["tmdb_id"]), updated["media_type"])
     _enrich_reviews_metadata([updated], viewer_oid=uid)
     return updated
@@ -374,6 +399,17 @@ def delete_review(user_id: Any, review_id: Any) -> dict[str, Any]:
         )
 
     removed = remove_review_record(rid)
+    try:
+        from app.models.user_movie_state_model import upsert_user_movie_state
+
+        upsert_user_movie_state(
+            uid,
+            int(existing["tmdb_id"]),
+            media_type=existing["media_type"],
+            updates={"verdict_id": None},
+        )
+    except Exception:
+        pass
     _sync_taste_profile_after_review(uid, int(existing["tmdb_id"]), existing["media_type"])
     return removed
 
@@ -498,6 +534,7 @@ def list_media_reviews(
     total_count = len(visible_items)
     page_items = visible_items[skip : skip + limit]
     _enrich_reviews_metadata(page_items, authors_map=authors_map, viewer_oid=viewer_oid)
+    verdict_summary = get_media_verdict_summary(tid, mtype, viewer_user_id=viewer_oid)
 
     return {
         "items": page_items,
@@ -507,6 +544,7 @@ def list_media_reviews(
         "skip": skip,
         "tmdb_id": tid,
         "media_type": mtype,
+        "verdict_summary": verdict_summary,
     }
 
 
@@ -640,3 +678,195 @@ def unlike_review(user_id: Any, review_id: Any) -> dict[str, Any]:
     ensure_review_accessible(review, uid)
 
     return unlike_review_record(rid, uid)
+
+
+COMMUNITY_VERDICT_CATEGORIES: tuple[dict[str, str], ...] = (
+    {"verdict_id": "masterpiece", "label": "Perfection", "color": "#A855F7"},
+    {"verdict_id": "worth_it", "label": "Go for it", "color": "#2DD4BF"},
+    {"verdict_id": "one_time_watch", "label": "Timepass", "color": "#FBBF24"},
+    {"verdict_id": "skip", "label": "Skip", "color": "#FB7185"},
+)
+_CANONICAL_VERDICT_IDS: frozenset[str] = frozenset(c["verdict_id"] for c in COMMUNITY_VERDICT_CATEGORIES)
+
+
+def _largest_remainder_percentages(counts: dict[str, int], total: int) -> dict[str, int]:
+    if total <= 0:
+        return {cid: 0 for cid in _CANONICAL_VERDICT_IDS}
+    exact = {
+        c["verdict_id"]: (counts.get(c["verdict_id"], 0) * 100.0) / total
+        for c in COMMUNITY_VERDICT_CATEGORIES
+    }
+    floored = {k: int(v) for k, v in exact.items()}
+    remainder = 100 - sum(floored.values())
+    if remainder > 0:
+        ranked = sorted(
+            COMMUNITY_VERDICT_CATEGORIES,
+            key=lambda c: (-(exact[c["verdict_id"]] - floored[c["verdict_id"]]), -counts.get(c["verdict_id"], 0)),
+        )
+        for item in ranked[:remainder]:
+            floored[item["verdict_id"]] += 1
+    return floored
+
+
+def get_media_verdict_summary(
+    tmdb_id: Any,
+    media_type: Any = "movie",
+    *,
+    viewer_user_id: Any = None,
+) -> dict[str, Any]:
+    """Aggregate backend-authoritative Community Verdict counts & percentages for a movie or TV show."""
+    tid = validate_tmdb_id(tmdb_id, "tmdb_id")
+    mtype = validate_media_type(media_type, "media_type")
+    viewer_oid = (
+        validate_object_id(str(viewer_user_id) if not isinstance(viewer_user_id, str) else viewer_user_id, "user_id")
+        if viewer_user_id is not None
+        else None
+    )
+
+    from bson import ObjectId
+    from app.extensions import mongo
+    from app.models.block_model import list_blocked_user_ids
+    from app.models.review_model import REVIEWS_COLLECTION
+    from app.models.user_model import USER_COLLECTION
+    from app.models.user_movie_state_model import USER_MOVIE_STATES_COLLECTION
+
+    db = mongo.get_db()
+    blocked_ids: set[str] = (
+        {str(oid) for oid in list_blocked_user_ids(viewer_oid)} if viewer_oid is not None else set()
+    )
+
+    votes_by_user: dict[str, str] = {}
+
+    # 1. Standalone verdict votes on user_movie_states
+    for doc in db[USER_MOVIE_STATES_COLLECTION].find(
+        {"tmdb_id": tid, "media_type": mtype, "verdict_id": {"$in": list(_CANONICAL_VERDICT_IDS)}},
+        {"user_id": 1, "verdict_id": 1},
+    ):
+        uid_str = str(doc.get("user_id") or "")
+        vid = str(doc.get("verdict_id") or "").strip().lower()
+        if uid_str and vid in _CANONICAL_VERDICT_IDS:
+            votes_by_user[uid_str] = vid
+
+    # 2. Active reviews take precedence per user_id
+    for doc in db[REVIEWS_COLLECTION].find(
+        {
+            "tmdb_id": tid,
+            "media_type": mtype,
+            "status": "active",
+            "verdict_id": {"$in": list(_CANONICAL_VERDICT_IDS)},
+        },
+        {"user_id": 1, "verdict_id": 1},
+    ):
+        uid_str = str(doc.get("user_id") or "")
+        vid = str(doc.get("verdict_id") or "").strip().lower()
+        if uid_str and vid in _CANONICAL_VERDICT_IDS:
+            votes_by_user[uid_str] = vid
+
+    # Exclude blocked users and inactive/suspended users
+    candidate_oids = [ObjectId(uid_str) for uid_str in votes_by_user if uid_str not in blocked_ids]
+    active_ids: set[str] = set()
+    if candidate_oids:
+        for u in db[USER_COLLECTION].find(
+            {"_id": {"$in": candidate_oids}, "account_status": "active"},
+            {"_id": 1},
+        ):
+            active_ids.add(str(u["_id"]))
+
+    counts = {c["verdict_id"]: 0 for c in COMMUNITY_VERDICT_CATEGORIES}
+    for uid_str, vid in votes_by_user.items():
+        if uid_str in active_ids:
+            counts[vid] += 1
+
+    total_votes = sum(counts.values())
+    percentages = _largest_remainder_percentages(counts, total_votes)
+
+    categories = [
+        {
+            "verdict_id": c["verdict_id"],
+            "label": c["label"],
+            "color": c["color"],
+            "count": counts[c["verdict_id"]],
+            "percentage": percentages[c["verdict_id"]],
+        }
+        for c in COMMUNITY_VERDICT_CATEGORIES
+    ]
+
+    leading_cat = None
+    if total_votes > 0:
+        leading_cat = max(categories, key=lambda item: item["count"])
+
+    viewer_str = str(viewer_oid) if viewer_oid is not None else None
+    user_verdict_id = votes_by_user.get(viewer_str) if viewer_str and viewer_str in active_ids else None
+
+    return {
+        "tmdb_id": tid,
+        "media_type": mtype,
+        "total_votes": total_votes,
+        "leading_verdict": (
+            {
+                "verdict_id": leading_cat["verdict_id"],
+                "label": leading_cat["label"],
+                "color": leading_cat["color"],
+                "count": leading_cat["count"],
+                "percentage": leading_cat["percentage"],
+            }
+            if leading_cat
+            else None
+        ),
+        "leading_percentage": leading_cat["percentage"] if leading_cat else 0,
+        "user_verdict_id": user_verdict_id,
+        "categories": categories,
+    }
+
+
+def set_media_verdict(
+    user_id: Any,
+    tmdb_id: Any,
+    media_type: Any = "movie",
+    verdict_id: Any = None,
+) -> dict[str, Any]:
+    """Submit or change the user's Community Verdict vote for a released movie or TV show."""
+    uid = validate_object_id(str(user_id) if not isinstance(user_id, str) else user_id, "user_id")
+    tid = validate_tmdb_id(tmdb_id, "tmdb_id")
+    mtype = validate_media_type(media_type, "media_type")
+    cleaned_vid = validate_verdict_id(verdict_id, "verdict_id")
+    if cleaned_vid not in _CANONICAL_VERDICT_IDS:
+        raise ValidationError(
+            message="Unsupported Community Verdict category.",
+            errors={"verdict_id": "Must be masterpiece, worth_it, one_time_watch, or skip."},
+        )
+
+    activity_service.ensure_title_released_for_engagement(tid, mtype)
+
+    from app.models.user_movie_state_model import upsert_user_movie_state
+
+    upsert_user_movie_state(uid, tid, media_type=mtype, updates={"verdict_id": cleaned_vid})
+
+    existing_review = get_active_user_review(uid, tid, mtype)
+    if existing_review is not None:
+        update_review_record(existing_review["id"], verdict_id=cleaned_vid)
+
+    _sync_taste_profile_after_review(uid, tid, mtype)
+    return get_media_verdict_summary(tid, mtype, viewer_user_id=uid)
+
+
+def clear_media_verdict(
+    user_id: Any,
+    tmdb_id: Any,
+    media_type: Any = "movie",
+) -> dict[str, Any]:
+    """Remove the user's Community Verdict vote for a movie or TV show."""
+    uid = validate_object_id(str(user_id) if not isinstance(user_id, str) else user_id, "user_id")
+    tid = validate_tmdb_id(tmdb_id, "tmdb_id")
+    mtype = validate_media_type(media_type, "media_type")
+
+    from app.models.user_movie_state_model import upsert_user_movie_state
+
+    upsert_user_movie_state(uid, tid, media_type=mtype, updates={"verdict_id": None})
+
+    existing_review = get_active_user_review(uid, tid, mtype)
+    if existing_review is not None:
+        update_review_record(existing_review["id"], verdict_id=None)
+
+    _sync_taste_profile_after_review(uid, tid, mtype)
+    return get_media_verdict_summary(tid, mtype, viewer_user_id=uid)

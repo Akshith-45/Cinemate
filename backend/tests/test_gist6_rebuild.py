@@ -272,3 +272,192 @@ def test_gist_eligibility_threshold_progress_zero_one_two_and_three_signals(db_a
         g3 = ai_gist_service.get_or_generate_gist(uid)
         assert g3["insufficient_activity"] is False
         assert g3["gist"]["status"] == "ready"
+
+
+def test_gist_excludes_spoiler_reviews_from_dossier_and_prompt(db_app):
+    from app.models.movie_feature_model import upsert_movie_feature
+    from app.models.review_model import create_review as create_review_doc
+    from app.models.user_movie_state_model import upsert_user_movie_state
+    from app.services.gist_data_service import build_gist_dossier
+    from app.services.gist_prompt_service import build_gist_system_prompt
+
+    from app.extensions import mongo
+    from app.models.user_model import USER_COLLECTION, utc_now
+
+    with db_app.app_context():
+        uid = ObjectId()
+        mongo.get_db()[USER_COLLECTION].insert_one(
+            {
+                "_id": uid,
+                "email": "spoiler_dossier@example.com",
+                "username": "spoiler_dossier",
+                "display_name": "Spoiler Dossier",
+                "account_status": "active",
+                "created_at": utc_now(),
+                "updated_at": utc_now(),
+            }
+        )
+        for tid, title in [(101, "Twist Movie"), (102, "Clean Movie"), (103, "Action Movie")]:
+            upsert_movie_feature(
+                tid,
+                "movie",
+                feature_data={
+                    "tmdb_id": tid,
+                    "media_type": "movie",
+                    "title": title,
+                    "genres": [{"id": 18, "name": "Drama"}],
+                    "popularity": 100.0,
+                },
+            )
+            upsert_user_movie_state(uid, tid, media_type="movie", updates={"watched": True, "watch_count": 1, "rating": 8.5})
+
+        create_review_doc(
+            user_id=uid,
+            tmdb_id=101,
+            media_type="movie",
+            title="Shocking ending twist",
+            body="Turns out the detective was actually the killer all along and everyone dies in the final act.",
+            contains_spoilers=True,
+        )
+        create_review_doc(
+            user_id=uid,
+            tmdb_id=102,
+            media_type="movie",
+            title="Great pacing",
+            body="Loved the soundtrack ||minor secret|| and cinematography.",
+            contains_spoilers=False,
+        )
+
+        dossier = build_gist_dossier(uid)
+        assert dossier["watched_count"] == 3
+        sentiment_bodies = " ".join(r.get("body", "") for r in dossier["reviews_for_sentiment"])
+        sentiment_titles = " ".join(r.get("headline", "") for r in dossier["reviews_for_sentiment"])
+        sample_snippets = " ".join(s.get("snippet", "") for s in dossier.get("sample_reviews", []))
+
+        assert "detective was actually the killer" not in sentiment_bodies
+        assert "Shocking ending twist" not in sentiment_titles
+        assert "detective was actually the killer" not in sample_snippets
+        assert "minor secret" not in sentiment_bodies
+        assert "Loved the soundtrack" in sentiment_bodies
+
+        sys_prompt = build_gist_system_prompt()
+        assert "STRICT SPOILER-FREE RULE" in sys_prompt
+
+
+def test_gist_output_validation_and_friend_cache_invalidation(db_app, monkeypatch):
+    from app.models.gist_model import upsert_user_gist
+    from app.models.movie_feature_model import upsert_movie_feature
+    from app.models.review_model import create_review as create_review_doc
+    from app.models.user_movie_state_model import upsert_user_movie_state
+    from app.services.ai_gist_service import (
+        generate_gist_from_evidence,
+        get_or_generate_gist,
+        get_profile_gist,
+    )
+    from app.services.gist_data_service import build_gist_dossier
+    from app.services.gist_prompt_service import SPOILER_POLICY_VERSION
+
+    from app.extensions import mongo
+    from app.models.user_model import USER_COLLECTION, utc_now
+
+    with db_app.app_context():
+        owner_id = ObjectId()
+        viewer_id = ObjectId()
+        now = utc_now()
+        mongo.get_db()[USER_COLLECTION].insert_many(
+            [
+                {
+                    "_id": owner_id,
+                    "email": "spoiler_owner@example.com",
+                    "username": "spoiler_owner",
+                    "display_name": "Spoiler Owner",
+                    "account_status": "active",
+                    "created_at": now,
+                    "updated_at": now,
+                },
+                {
+                    "_id": viewer_id,
+                    "email": "spoiler_viewer@example.com",
+                    "username": "spoiler_viewer",
+                    "display_name": "Spoiler Viewer",
+                    "account_status": "active",
+                    "created_at": now,
+                    "updated_at": now,
+                },
+            ]
+        )
+
+        for tid, title in [(201, "Mystery Film"), (202, "Comedy Film"), (203, "SciFi Film")]:
+            upsert_movie_feature(
+                tid,
+                "movie",
+                feature_data={
+                    "tmdb_id": tid,
+                    "media_type": "movie",
+                    "title": title,
+                    "genres": [{"id": 9648, "name": "Mystery"}],
+                    "popularity": 90.0,
+                },
+            )
+            upsert_user_movie_state(owner_id, tid, media_type="movie", updates={"watched": True, "watch_count": 1, "rating": 9.0})
+
+        create_review_doc(
+            user_id=owner_id,
+            tmdb_id=201,
+            media_type="movie",
+            title="Ending reveal",
+            body="The butler framed the twin brother at the end of the movie.",
+            contains_spoilers=True,
+        )
+
+        dossier = build_gist_dossier(owner_id)
+
+        # Output validation rejects spoiler leaks and falls back safely
+        def leaking_provider(_ev, _ctx):
+            return {
+                "headline": "Plot Twist Exposed",
+                "vibe_summary": "Turns out the butler framed the twin brother.",
+                "narrative": "At the end the butler was revealed to be the villain.",
+                "observations": ["Mystery fan"],
+                "tags": ["mystery"],
+                "verdict_line": "No spoilers my guy.",
+            }
+
+        safe_out = generate_gist_from_evidence(
+            dossier,
+            provider_fn=leaking_provider,
+            blocked_spoiler_phrases=["butler framed twin brother"],
+        )
+        assert safe_out["provider_used"] == "evidence_fallback"
+        assert safe_out["spoiler_policy_version"] == SPOILER_POLICY_VERSION
+        assert "butler framed" not in safe_out["narrative"].lower()
+
+        # Stale legacy Gist (missing spoiler_policy_version) is invalidated for both owner and friend
+        upsert_user_gist(
+            owner_id,
+            evidence_hash="stale-hash",
+            evidence_snapshot=dossier,
+            gist_payload={
+                "status": "ready",
+                "generation_version": "6.0",
+                "headline": "Old Cached Gist",
+                "vibe_summary": "Turns out the butler framed the twin brother.",
+                "narrative": "Spoiler alert: the butler did it.",
+            },
+            confidence=0.2,
+            insufficient_activity=False,
+        )
+
+        monkeypatch.setattr(
+            "app.services.ai_gist_service._resolve_ai_credentials",
+            lambda: {"gemini_api_key": "", "groq_api_key": "", "gemini_model": "", "groq_model": ""},
+        )
+        friend_view = get_profile_gist(owner_id, viewer_user_id=viewer_id)
+        assert friend_view["status"] == "ready"
+        fgist = friend_view["gist"]["gist"]
+        assert fgist["spoiler_policy_version"] == SPOILER_POLICY_VERSION
+        assert "butler" not in fgist["narrative"].lower()
+
+        owner_view = get_or_generate_gist(owner_id)
+        assert owner_view["gist"]["spoiler_policy_version"] == SPOILER_POLICY_VERSION
+        assert "butler" not in owner_view["gist"]["narrative"].lower()

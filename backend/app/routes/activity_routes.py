@@ -5,7 +5,7 @@ from __future__ import annotations
 from flask import Blueprint, g, request
 
 from app.middleware import optional_auth, require_auth
-from app.services import activity_service
+from app.services import activity_service, tv_progress_service
 from app.utils.rate_limit import rate_limit
 from app.utils.responses import success_response
 from app.utils.validators import parse_optional_int, validate_json_body, validate_query_params
@@ -205,3 +205,59 @@ def get_user_profile_activity_route(user_id: str):
         limit=_parse_optional_int(request.args.get("limit"), "limit") or 12,
     )
     return success_response(data=result, message="Profile activity retrieved.")
+
+
+@activity_bp.get("/tv/<tmdb_id>/progress")
+@require_auth
+@_activity_rate_limit()
+def get_tv_progress_route(tmdb_id: str):
+    """GET /api/activity/tv/<tmdb_id>/progress - Episode/season/show progress for a TV series."""
+    _validate_query_params(set())
+    data = tv_progress_service.get_tv_show_progress(g.current_user_id, tmdb_id)
+    return success_response(data={"progress": data}, message="TV progress retrieved.")
+
+
+@activity_bp.put("/tv/<tmdb_id>/seasons/<season_number>/episodes/<episode_number>/watched")
+@require_auth
+@_activity_rate_limit()
+def mark_tv_episode_watched_route(tmdb_id: str, season_number: str, episode_number: str):
+    """PUT /api/activity/tv/<tmdb_id>/seasons/<season_number>/episodes/<episode_number>/watched."""
+    _validate_query_params(set())
+    rewatch = False
+    if request.data and request.data.strip():
+        payload = validate_json_body(request, allowed_fields={"rewatch"})
+        rewatch = bool(payload.get("rewatch", False))
+    data = tv_progress_service.mark_episode_watched(
+        g.current_user_id,
+        tmdb_id,
+        season_number,
+        episode_number,
+        rewatch=rewatch,
+    )
+    return success_response(data=data, message="Episode marked as watched.")
+
+
+@activity_bp.delete("/tv/<tmdb_id>/seasons/<season_number>/episodes/<episode_number>/watched")
+@require_auth
+@_activity_rate_limit()
+def unmark_tv_episode_watched_route(tmdb_id: str, season_number: str, episode_number: str):
+    """DELETE /api/activity/tv/<tmdb_id>/seasons/<season_number>/episodes/<episode_number>/watched."""
+    _validate_query_params(set())
+    data = tv_progress_service.unmark_episode_watched(
+        g.current_user_id,
+        tmdb_id,
+        season_number,
+        episode_number,
+    )
+    return success_response(data=data, message="Episode watched status removed.")
+
+
+@activity_bp.get("/tv/continue-watching")
+@require_auth
+@_activity_rate_limit()
+def get_continue_watching_route():
+    """GET /api/activity/tv/continue-watching - In-progress TV shows with next unwatched episode."""
+    _validate_query_params({"limit"})
+    limit = _parse_optional_int(request.args.get("limit"), "limit") or 12
+    data = tv_progress_service.get_continue_watching(g.current_user_id, limit=limit)
+    return success_response(data=data, message="Continue watching retrieved.")

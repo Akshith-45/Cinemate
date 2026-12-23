@@ -71,6 +71,7 @@ vi.mock("./components/ShareMediaModal", () => ({ default: () => null }));
 
 const mockFetchAdminSettings = vi.fn();
 const mockUpdateAdminSettings = vi.fn();
+const mockDeleteAdminOpeningSoundCustom = vi.fn();
 vi.mock("./api/adminApi", () => ({
   fetchAdminOverview: vi.fn().mockResolvedValue({ totals: {} }),
   fetchAdminUsers: vi.fn().mockResolvedValue({ items: [], total: 0 }),
@@ -103,6 +104,7 @@ vi.mock("./api/adminApi", () => ({
   fetchAdminSettings: (...args) => mockFetchAdminSettings(...args),
   updateAdminSettings: (...args) => mockUpdateAdminSettings(...args),
   uploadAdminOpeningSound: vi.fn().mockResolvedValue({ settings: {} }),
+  deleteAdminOpeningSoundCustom: (...args) => mockDeleteAdminOpeningSoundCustom(...args),
   fetchAdminAuditLogs: vi.fn().mockResolvedValue({ items: [] }),
 }));
 
@@ -248,8 +250,9 @@ describe("Stage 5: India Default Region & Admin Opening Sound", () => {
         maintenance_mode: false,
         opening_sound_enabled: true,
         opening_sound_preset: "cinematic_chime",
-        opening_sound_custom_url: "",
-        opening_sound_custom_name: "",
+        opening_sound_custom_url: "https://res.cloudinary.com/demo/video/upload/v1/raid/opening-sounds/intro.wav",
+        opening_sound_custom_name: "intro.wav",
+        opening_sound_volume: 0.65,
         supported_sound_presets: [
           { id: "cinematic_chime", label: "Cinematic Chime" },
           { id: "theater_curtain", label: "Theater Curtain" },
@@ -262,8 +265,20 @@ describe("Stage 5: India Default Region & Admin Opening Sound", () => {
         maintenance_mode: false,
         opening_sound_enabled: true,
         opening_sound_preset: "theater_curtain",
-        opening_sound_custom_url: "",
-        opening_sound_custom_name: "",
+        opening_sound_custom_url: "https://res.cloudinary.com/demo/video/upload/v1/raid/opening-sounds/intro.wav",
+        opening_sound_custom_name: "intro.wav",
+        opening_sound_volume: 0.8,
+      },
+    });
+    mockDeleteAdminOpeningSoundCustom.mockResolvedValue({
+      settings: {
+        registration_enabled: true,
+        maintenance_mode: false,
+        opening_sound_enabled: true,
+        opening_sound_preset: "cinematic_chime",
+        opening_sound_custom_url: null,
+        opening_sound_custom_name: null,
+        opening_sound_volume: 0.8,
       },
     });
 
@@ -279,12 +294,16 @@ describe("Stage 5: India Default Region & Admin Opening Sound", () => {
     const presetSelect = await screen.findByLabelText("Opening Sound Preset");
     fireEvent.change(presetSelect, { target: { value: "theater_curtain" } });
 
+    const volumeSlider = screen.getByLabelText("Opening Sound Volume");
+    fireEvent.change(volumeSlider, { target: { value: "0.8" } });
+
     const previewBtn = screen.getByRole("button", { name: /Preview Sound/i });
     fireEvent.click(previewBtn);
     await waitFor(() => {
       expect(mockPlayOpeningSound).toHaveBeenCalledWith({
         preset: "theater_curtain",
-        custom_audio_url: "",
+        custom_audio_url: "https://res.cloudinary.com/demo/video/upload/v1/raid/opening-sounds/intro.wav",
+        volume: 0.8,
       });
     });
 
@@ -294,7 +313,14 @@ describe("Stage 5: India Default Region & Admin Opening Sound", () => {
       expect(mockUpdateAdminSettings).toHaveBeenCalledWith({
         opening_sound_enabled: true,
         opening_sound_preset: "theater_curtain",
+        opening_sound_volume: 0.8,
       });
+    });
+
+    const removeBtn = screen.getByRole("button", { name: /Remove Custom Audio/i });
+    fireEvent.click(removeBtn);
+    await waitFor(() => {
+      expect(mockDeleteAdminOpeningSoundCustom).toHaveBeenCalledTimes(1);
     });
   });
 });

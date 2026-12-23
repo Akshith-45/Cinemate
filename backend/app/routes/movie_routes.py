@@ -119,7 +119,17 @@ def search_movies_route():
 @_movies_rate_limit()
 def intelligent_search_movies_route():
     """GET /api/movies/search/intelligent - Franchise-aware and intent-aware movie/TV search."""
-    _validate_query_params({"query", "page", "year", "language", "region", "media_type"})
+    _validate_query_params(
+        {
+            "query",
+            "page",
+            "year",
+            "language",
+            "region",
+            "media_type",
+            "with_original_language",
+        }
+    )
     data = search_intelligence_service.intelligent_search_movies(
         query=request.args.get("query"),
         page=request.args.get("page"),
@@ -127,6 +137,7 @@ def intelligent_search_movies_route():
         language=_resolve_language(),
         region=_resolve_region(),
         media_type=request.args.get("media_type", "movie"),
+        with_original_language=request.args.get("with_original_language"),
     )
     return success_response(data=data, message="Intelligent search results retrieved.")
 
@@ -319,6 +330,7 @@ def discover_movies_route():
             "year",
             "genre_ids",
             "language",
+            "with_original_language",
             "region",
             "min_vote_average",
             "min_vote_count",
@@ -330,6 +342,7 @@ def discover_movies_route():
         year=request.args.get("year"),
         genre_ids=request.args.get("genre_ids"),
         language=_resolve_language(),
+        with_original_language=request.args.get("with_original_language"),
         region=_resolve_region(),
         min_vote_average=_parse_optional_float(
             request.args.get("min_vote_average"), "min_vote_average"
@@ -470,13 +483,19 @@ def movie_watch_providers_route(tmdb_id: str):
 @_movies_rate_limit()
 def discover_tv_route():
     """GET /api/tv/discover - Discover TV shows with validated genre, year, and sort filters."""
-    _validate_query_params({"page", "sort_by", "year", "genre_ids", "language"})
+    _validate_query_params(
+        {"page", "sort_by", "year", "genre_ids", "language", "with_original_language", "min_vote_average"}
+    )
     data = tmdb_service.discover_tv(
         page=request.args.get("page"),
         sort_by=request.args.get("sort_by"),
         year=request.args.get("year"),
         genre_ids=request.args.get("genre_ids"),
         language=_resolve_language(),
+        with_original_language=request.args.get("with_original_language"),
+        min_vote_average=_parse_optional_float(
+            request.args.get("min_vote_average"), "min_vote_average"
+        ),
     )
     return success_response(data=data, message="Discovered TV shows retrieved.")
 

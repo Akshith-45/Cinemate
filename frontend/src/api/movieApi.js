@@ -158,11 +158,19 @@ export async function fetchTheatricalSpotlight({ region = "IN", language } = {},
 }
 
 export async function searchIntelligentMovies(
-  { query, page, year, language, region, media_type } = {},
+  { query, page, year, language, region, media_type, with_original_language } = {},
   options = {}
 ) {
   const res = await cachedMovieRequest(
-    `/movies/search/intelligent${buildQuery({ query, page, year, language, region, media_type })}`,
+    `/movies/search/intelligent${buildQuery({
+      query,
+      page,
+      year,
+      language,
+      region,
+      media_type,
+      with_original_language,
+    })}`,
     options
   );
   seedMediaSummaries(res?.data?.results, media_type === "tv" ? "tv" : "movie");
@@ -208,6 +216,7 @@ export async function discoverMovies(
     genre_ids,
     genreIds,
     language,
+    with_original_language,
     region,
     min_vote_average,
     min_vote_count,
@@ -223,6 +232,7 @@ export async function discoverMovies(
     year,
     genre_ids: normalizedGenres,
     language,
+    with_original_language,
     region,
     min_vote_average,
     min_vote_count,
@@ -383,7 +393,18 @@ export async function fetchMediaSummary(tmdbId, { mediaType = "movie" } = {}, op
 }
 
 export function discoverTv(
-  { page = 1, genre_ids, genreIds, year, sort_by, sortBy = "popularity.desc", language } = {},
+  {
+    page = 1,
+    genre_ids,
+    genreIds,
+    year,
+    sort_by,
+    sortBy = "popularity.desc",
+    language,
+    with_original_language,
+    min_vote_average,
+    vote_average_gte,
+  } = {},
   options = {}
 ) {
   const resolvedGenres = genre_ids ?? genreIds;
@@ -395,6 +416,8 @@ export function discoverTv(
     year,
     sort_by: resolvedSort,
     language,
+    with_original_language,
+    min_vote_average: min_vote_average ?? vote_average_gte,
   });
   return cachedMovieRequest(`/tv/discover${qs}`, {
     cacheKey: `tv:discover${qs}`,

@@ -171,6 +171,12 @@ def get_user_profile_by_id(user_id: str):
     """GET /api/users/<user_id> - Retrieve a user's privacy-filtered public profile."""
     target_doc = get_user_by_id(user_id)
     is_owner = str(target_doc["_id"]) == g.current_user_id
+    if not is_owner:
+        from app.models.block_model import is_blocked_between
+        from app.utils.errors import NotFoundError
+
+        if is_blocked_between(g.current_user_id, target_doc["_id"]):
+            raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
     is_following = False if is_owner else is_following_user(g.current_user_id, target_doc["_id"])
     payload = serialize_user(target_doc, include_private=is_owner, viewer_follows=is_following)
     can_view_reviews = is_review_visible_to_viewer(

@@ -6,6 +6,23 @@ from app.models.activity_event_model import (
     list_activity_events,
     record_activity_event,
 )
+from app.models.block_model import (
+    USER_BLOCKS_COLLECTION,
+    create_block_record,
+    delete_block_record,
+    ensure_block_indexes,
+    has_blocked,
+    is_blocked_between,
+    list_blocked_user_ids,
+    list_blocks_by_user,
+)
+from app.models.tv_progress_model import (
+    TV_EPISODE_PROGRESS_COLLECTION,
+    ensure_tv_progress_indexes,
+    list_show_episode_progress,
+    list_user_watched_episodes,
+    upsert_episode_progress,
+)
 from app.models.admin_audit_model import (
     ADMIN_AUDIT_COLLECTION,
     ensure_admin_audit_indexes,

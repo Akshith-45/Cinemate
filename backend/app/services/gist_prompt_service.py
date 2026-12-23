@@ -43,6 +43,96 @@ LANGUAGE_NAMES: dict[str, str] = {
 }
 
 
+SPOILER_POLICY_VERSION = "v2_spoiler_safe"
+
+_EXPLICIT_SPOILER_MARKER_RE = re.compile(
+    r"(?:\|\|.+?\|\||\[spoiler\].*?\[/spoiler\]|<spoiler>.*?</spoiler>|\bspoiler\s*alert\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+_SPOILER_REVEAL_RE = re.compile(
+    r"(?:"
+    r"\b(?:turns\s+out|revealed\s+to\s+be|actually\s+(?:the|a)\s+(?:killer|villain|traitor|father|mother|ghost|mole))\b"
+    r"|\b(?:at\s+the\s+end|in\s+the\s+finale|final\s+twist|ending\s+twist)\b[^.!?]{0,60}\b(?:dies|died|dead|killed|kills|betrays|survives)\b"
+    r"|\b(?:character\s+death|major\s+reveal|secret\s+identity\s+is)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def sanitize_review_text_for_gist(text: Any) -> str:
+    """Remove explicit spoiler markup and normalize whitespace for non-spoiler reviews."""
+    if text is None:
+        return ""
+    cleaned = _EXPLICIT_SPOILER_MARKER_RE.sub(" ", str(text))
+    return " ".join(cleaned.split()).strip()
+
+
+def extract_spoiler_phrases(spoiler_reviews: list[dict[str, Any]]) -> list[str]:
+    """Extract distinctive multi-word phrases from excluded spoiler reviews for output leak checks."""
+    phrases: list[str] = []
+    seen: set[str] = set()
+    for rev in spoiler_reviews or []:
+        if not isinstance(rev, dict) or not rev.get("contains_spoilers"):
+            continue
+        raw_text = f"{rev.get('title') or ''} {rev.get('body') or ''}".strip()
+        words = [w for w in re.findall(r"[A-Za-z0-9']+", raw_text.lower()) if len(w) >= 3]
+        for idx in range(0, max(0, len(words) - 3)):
+            ngram = " ".join(words[idx : idx + 4])
+            if len(ngram) >= 16 and ngram not in seen:
+                seen.add(ngram)
+                phrases.append(ngram)
+                if len(phrases) >= 40:
+                    return phrases
+    return phrases
+
+
+def contains_spoiler_leak(text: Any, *, blocked_phrases: list[str] | None = None) -> bool:
+    """Return True if generated text contains spoiler markers, reveal patterns, or leaked spoiler phrases."""
+    if not text:
+        return False
+    raw = str(text)
+    if _EXPLICIT_SPOILER_MARKER_RE.search(raw) or _SPOILER_REVEAL_RE.search(raw):
+        return True
+    if blocked_phrases:
+        lowered = " ".join(re.findall(r"[A-Za-z0-9']+", raw.lower()))
+        for phrase in blocked_phrases:
+            if phrase and phrase in lowered:
+                return True
+    return False
+
+
+def payload_contains_spoiler_leak(
+    payload: dict[str, Any] | None,
+    *,
+    blocked_phrases: list[str] | None = None,
+) -> bool:
+    """Inspect all user-facing string and list fields in a Gist payload for spoiler leaks."""
+    if not isinstance(payload, dict):
+        return False
+    text_fields = (
+        "headline",
+        "vibe_summary",
+        "narrative",
+        "verdict_line",
+        "title",
+        "allegation",
+        "roast",
+        "punchline",
+    )
+    list_fields = ("observations", "tags", "allegations", "obsessions")
+    for key in text_fields:
+        if contains_spoiler_leak(payload.get(key), blocked_phrases=blocked_phrases):
+            return True
+    for key in list_fields:
+        items = payload.get(key)
+        if isinstance(items, list):
+            for item in items:
+                if contains_spoiler_leak(item, blocked_phrases=blocked_phrases):
+                    return True
+    return False
+
+
 def contains_prohibited_vocabulary(text: Any) -> bool:
     """Return True if text contains prohibited profanity."""
     if not text:
@@ -114,8 +204,9 @@ VOICE, CREATIVE FREEDOM & SENTIMENT INTELLIGENCE
 STRICT FACTUAL & SAFETY RULES
 1. NEVER invent a movie, TV show, director, actor, rating, review, or stat that is not in the dossier.
 2. NEVER treat `watchlist_summary` items as watched titles — roast them as unwatched queue backlog if mentioned.
-3. Roast cinematic behaviour only — NEVER infer or attack protected characteristics or private life.
-4. ZERO-TOLERANCE PROFANITY BAN: Never use the F-word (or disguised spellings like f*ck, fck, mf, wtf) or "bakchodi".
+3. STRICT SPOILER-FREE RULE (NON-NEGOTIABLE): NEVER reveal plot twists, endings, character deaths, secret identities, hidden relationships, major reveals, or future story events for any movie or TV show. Roast viewing habits, genres, ratings, and vibe only — zero spoilers.
+4. Roast cinematic behaviour only — NEVER infer or attack protected characteristics or private life.
+5. ZERO-TOLERANCE PROFANITY BAN: Never use the F-word (or disguised spellings like f*ck, fck, mf, wtf) or "bakchodi".
 
 OUTPUT FORMAT
 Return ONLY valid JSON (no markdown fences) with this flexible shape (every field must obey the sentence-level Gen-Z density rule):

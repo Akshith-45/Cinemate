@@ -142,3 +142,43 @@ export async function fetchUserProfileActivity(
   });
   return payload.data;
 }
+
+export async function fetchTvShowProgress(tmdbId, options = {}) {
+  const payload = await apiRequest(`/activity/tv/${tmdbId}/progress`, {
+    method: "GET",
+    ...options,
+  });
+  return payload.data?.progress;
+}
+
+export async function markTvEpisodeWatched(tmdbId, seasonNumber, episodeNumber, { rewatch = false } = {}) {
+  const payload = await apiRequest(
+    `/activity/tv/${tmdbId}/seasons/${seasonNumber}/episodes/${episodeNumber}/watched`,
+    {
+      method: "PUT",
+      body: rewatch ? { rewatch: true } : undefined,
+    }
+  );
+  invalidateActivityCaches();
+  return payload.data;
+}
+
+export async function unmarkTvEpisodeWatched(tmdbId, seasonNumber, episodeNumber) {
+  const payload = await apiRequest(
+    `/activity/tv/${tmdbId}/seasons/${seasonNumber}/episodes/${episodeNumber}/watched`,
+    {
+      method: "DELETE",
+    }
+  );
+  invalidateActivityCaches();
+  return payload.data;
+}
+
+export async function fetchContinueWatching({ limit = 12 } = {}, options = {}) {
+  const query = buildQuery({ limit });
+  const payload = await apiRequest(`/activity/tv/continue-watching${query}`, {
+    method: "GET",
+    ...options,
+  });
+  return payload.data;
+}

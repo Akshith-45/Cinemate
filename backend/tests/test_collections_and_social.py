@@ -555,3 +555,72 @@ def test_follow_request_notifications_authz_and_concurrency(db_app, monkeypatch)
         assert sum(1 for o in outcomes if isinstance(o, dict)) == 1
         count = mongo.get_db()["follow_requests"].count_documents({})
         assert count == 1
+
+
+def test_user_blocking_enforced_across_social_and_messaging(db_app, monkeypatch):
+    client_a = db_app.test_client()
+    client_b = db_app.test_client()
+
+    user_a, csrf_a = _login_user(
+        client_a, monkeypatch, sub="blk-a", email="blka@example.com", name="Blocker A", username="blocker_a"
+    )
+    user_b, csrf_b = _login_user(
+        client_b, monkeypatch, sub="blk-b", email="blkb@example.com", name="Blocked B", username="blocked_b"
+    )
+
+    # Self-block rejected
+    assert (
+        client_a.post(f"/api/users/{user_a['id']}/block", headers={"X-CSRF-Token": csrf_a}).status_code
+        == 400
+    )
+
+    # Follow each other first
+    assert client_a.post(f"/api/users/{user_b['id']}/follow", headers={"X-CSRF-Token": csrf_a}).status_code == 201
+    assert client_b.post(f"/api/users/{user_a['id']}/follow", headers={"X-CSRF-Token": csrf_b}).status_code == 201
+
+    # A blocks B
+    blk = client_a.post(f"/api/users/{user_b['id']}/block", headers={"X-CSRF-Token": csrf_a})
+    assert blk.status_code == 200
+    assert blk.get_json()["data"]["blocked"] is True
+
+    # Listed in A's blocked users
+    blocks_list = client_a.get("/api/users/blocks").get_json()["data"]["items"]
+    assert [u["id"] for u in blocks_list] == [user_b["id"]]
+
+    # Profile access blocked in both directions without leaking details (404)
+    assert client_a.get(f"/api/users/{user_b['id']}").status_code == 404
+    assert client_b.get(f"/api/users/{user_a['id']}").status_code == 404
+
+    # Search & suggestions exclude blocked user in both directions
+    assert client_a.get("/api/users/search?q=blocked_b").get_json()["data"]["items"] == []
+    assert client_b.get("/api/users/search?q=blocker_a").get_json()["data"]["items"] == []
+    assert all(u["id"] != user_b["id"] for u in client_a.get("/api/users/suggestions").get_json()["data"]["items"])
+    assert all(u["id"] != user_a["id"] for u in client_b.get("/api/users/suggestions").get_json()["data"]["items"])
+
+    # Follow attempts rejected in both directions
+    assert client_a.post(f"/api/users/{user_b['id']}/follow", headers={"X-CSRF-Token": csrf_a}).status_code == 403
+    assert client_b.post(f"/api/users/{user_a['id']}/follow", headers={"X-CSRF-Token": csrf_b}).status_code == 403
+
+    # Direct messages & group creation with blocked user rejected
+    assert (
+        client_b.post(
+            "/api/chat/conversations/direct",
+            json={"target_user_id": user_a["id"]},
+            headers={"X-CSRF-Token": csrf_b},
+        ).status_code
+        == 403
+    )
+    assert (
+        client_a.post(
+            "/api/chat/conversations/group",
+            json={"group_name": "Blocked Group", "participant_ids": [user_b["id"]]},
+            headers={"X-CSRF-Token": csrf_a},
+        ).status_code
+        == 403
+    )
+
+    # Unblock restores profile & search visibility
+    unblk = client_a.delete(f"/api/users/{user_b['id']}/block", headers={"X-CSRF-Token": csrf_a})
+    assert unblk.status_code == 200
+    assert unblk.get_json()["data"]["unblocked"] is True
+    assert client_a.get(f"/api/users/{user_b['id']}").status_code == 200

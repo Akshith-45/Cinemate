@@ -172,6 +172,10 @@ def create_or_get_direct_conversation(
         raise ValidationError(message="Cannot start a direct conversation with yourself.")
 
     _require_active_users([actor_oid, target_oid])
+    from app.models.block_model import is_blocked_between
+
+    if is_blocked_between(actor_oid, target_oid):
+        raise AuthorizationError(message="Messaging is unavailable for this user.", code="USER_BLOCKED")
     conv_doc, created = upsert_direct_conversation_record(actor_oid, target_oid)
     _, member_doc = require_conversation_member(conv_doc["_id"], actor_oid)
     authors = fetch_authors_by_ids([actor_oid, target_oid])
@@ -233,6 +237,11 @@ def create_group_conversation(
         raise ValidationError(message="Group conversation cannot exceed 50 participants.")
 
     _require_active_users([creator_oid, *member_oids])
+    from app.models.block_model import is_blocked_between
+
+    for m_oid in member_oids:
+        if is_blocked_between(creator_oid, m_oid):
+            raise AuthorizationError(message="Cannot add a blocked user to a group conversation.", code="USER_BLOCKED")
     conv_doc = create_group_conversation_record(
         creator_id=creator_oid,
         participant_ids=member_oids,
@@ -334,6 +343,11 @@ def add_group_participants(
         raise ValidationError(message="Group conversation cannot exceed 50 participants.")
 
     _require_active_users(unique_new)
+    from app.models.block_model import is_blocked_between
+
+    for m_oid in unique_new:
+        if is_blocked_between(actor_oid, m_oid):
+            raise AuthorizationError(message="Cannot add a blocked user to a group conversation.", code="USER_BLOCKED")
     updated = add_members_to_group_record(conv_doc["_id"], unique_new)
     publish_chat_event(
         conv_doc["_id"],
@@ -385,6 +399,12 @@ def send_message(
     """Persist a message with validated attachments and broadcast via realtime service."""
     sender_oid = _coerce_oid(sender_id, "sender_id")
     conv_doc, _ = require_conversation_member(conversation_id, sender_oid)
+    if conv_doc.get("conversation_type") == "direct":
+        from app.models.block_model import is_blocked_between
+
+        for pid in conv_doc.get("participant_ids") or []:
+            if pid != sender_oid and is_blocked_between(sender_oid, pid):
+                raise AuthorizationError(message="Messaging is unavailable for this user.", code="USER_BLOCKED")
     _ensure_direct_messaging_allowed(conv_doc, sender_oid, allow_first_pending=True)
     update_presence(sender_oid, online=True)
 

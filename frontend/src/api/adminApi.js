@@ -133,6 +133,14 @@ export function uploadAdminOpeningSound(file) {
   }).then(unwrap);
 }
 
+export function deleteAdminOpeningSoundCustom(restorePreset = "cinematic_chime") {
+  const qs = restorePreset ? `?preset=${encodeURIComponent(restorePreset)}` : "";
+  return apiRequest(`/admin/settings/opening-sound/custom${qs}`, {
+    method: "DELETE",
+    timeoutMs: 20000,
+  }).then(unwrap);
+}
+
 export function fetchAdminAuditLogs({ action = "", page = 1, limit = 25 } = {}, options = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (action) params.set("action", action);

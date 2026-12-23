@@ -75,3 +75,19 @@ export function fetchUserCompatibility(targetUserId, options = {}) {
     signal: options.signal,
   }).then(unwrap);
 }
+
+export function blockUser(targetUserId) {
+  return apiRequest(`/users/${encodeURIComponent(targetUserId)}/block`, {
+    method: "POST",
+  }).then(unwrap);
+}
+
+export function unblockUser(targetUserId) {
+  return apiRequest(`/users/${encodeURIComponent(targetUserId)}/block`, {
+    method: "DELETE",
+  }).then(unwrap);
+}
+
+export function fetchBlockedUsers(options = {}) {
+  return apiRequest("/users/blocks", { signal: options.signal }).then(unwrap);
+}

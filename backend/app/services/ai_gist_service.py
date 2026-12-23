@@ -20,14 +20,18 @@ from pymongo.errors import PyMongoError
 
 from app.models.follow_model import is_following_user
 from app.models.gist_model import get_user_gist, upsert_user_gist
+from app.models.review_model import list_reviews
 from app.models.user_model import DEFAULT_PRIVACY_SETTINGS, USER_COLLECTION
 from app.services import ai_provider_service
 from app.services.gist_data_service import build_gist_dossier, compute_dossier_hash
 from app.services.gist_prompt_service import (
     HUMOUR_LEVEL_LABELS,
+    SPOILER_POLICY_VERSION,
     build_gist_system_prompt,
     build_gist_user_prompt,
     contains_prohibited_vocabulary,
+    extract_spoiler_phrases,
+    payload_contains_spoiler_leak,
     sanitize_prohibited_vocabulary,
 )
 from app.utils.errors import AuthorizationError, DatabaseConnectionError, NotFoundError
@@ -200,6 +204,7 @@ def _normalize_ai_output(
     normalized = {
         "status": "ready",
         "generation_version": GIST_GENERATION_VERSION,
+        "spoiler_policy_version": SPOILER_POLICY_VERSION,
         "provider_used": provider_used,
         "provider_status": provider_status,
         "language": language,
@@ -418,6 +423,7 @@ def _insufficient_activity_gist(
     return {
         "status": "insufficient_activity",
         "generation_version": GIST_GENERATION_VERSION,
+        "spoiler_policy_version": SPOILER_POLICY_VERSION,
         "provider_used": "none",
         "provider_status": "insufficient_activity",
         "language": language,
@@ -469,6 +475,7 @@ def generate_gist_from_evidence(
     meme_context: dict[str, Any] | None = None,
     provider_fn: GistProviderFn | None = None,
     providers: dict[str, GistProviderFn] | list[tuple[str, GistProviderFn]] | None = None,
+    blocked_spoiler_phrases: list[str] | None = None,
 ) -> dict[str, Any]:
     """Generate a Gist 6.0 payload from the user's factual dossier."""
     ctx = meme_context if isinstance(meme_context, dict) else {}
@@ -485,13 +492,28 @@ def generate_gist_from_evidence(
 
     if provider_fn is not None:
         raw = provider_fn(evidence, ctx)
-        return _normalize_ai_output(
+        normalized = _normalize_ai_output(
             raw,
             humour_level=humour_level,
             language=language,
             provider_used=str(raw.get("provider_used") or "custom"),
             provider_status="success",
         )
+        if not payload_contains_spoiler_leak(normalized, blocked_phrases=blocked_spoiler_phrases):
+            return normalized
+        logger.warning("Gist output rejected by spoiler validation; retrying provider_fn")
+        retry_raw = provider_fn(evidence, ctx)
+        retry_norm = _normalize_ai_output(
+            retry_raw,
+            humour_level=humour_level,
+            language=language,
+            provider_used=str(retry_raw.get("provider_used") or "custom"),
+            provider_status="success",
+        )
+        if not payload_contains_spoiler_leak(retry_norm, blocked_phrases=blocked_spoiler_phrases):
+            return retry_norm
+        logger.warning("Retried Gist output failed spoiler validation; returning spoiler-safe fallback")
+        return _build_minimal_evidence_fallback(evidence, humour_level=humour_level, language=language)
 
     if providers is not None:
         if isinstance(providers, dict):
@@ -515,15 +537,20 @@ def generate_gist_from_evidence(
                 ai_provider_service.record_provider_success(
                     pname, latency_ms=(time.perf_counter() - started) * 1000.0, task_type="gist"
                 )
-                if idx > 0 or used_fallback:
-                    ai_provider_service.record_fallback_used()
-                return _normalize_ai_output(
+                normalized = _normalize_ai_output(
                     raw,
                     humour_level=humour_level,
                     language=language,
                     provider_used=str(raw.get("provider_used") or pname),
                     provider_status="success",
                 )
+                if payload_contains_spoiler_leak(normalized, blocked_phrases=blocked_spoiler_phrases):
+                    logger.warning("Gist provider output rejected by spoiler validation", extra={"provider": pname})
+                    used_fallback = True
+                    continue
+                if idx > 0 or used_fallback:
+                    ai_provider_service.record_fallback_used()
+                return normalized
             except Exception as exc:
                 ai_provider_service.record_provider_failure(
                     pname,
@@ -569,6 +596,10 @@ def generate_gist_from_evidence(
                 provider_used=pname,
                 provider_status="success",
             )
+            if payload_contains_spoiler_leak(normalized, blocked_phrases=blocked_spoiler_phrases):
+                logger.warning("AI Gist output rejected by spoiler validation; trying next provider", extra={"provider": pname})
+                used_fallback = True
+                continue
             if idx > 0 or used_fallback:
                 ai_provider_service.record_fallback_used()
             return normalized
@@ -636,13 +667,16 @@ def get_or_generate_gist(
     dossier_hash = compute_dossier_hash(dossier)
     existing = _safe_get_user_gist(uid)
 
+    existing_gist = (existing or {}).get("gist") or {}
     if (
         not force_regenerate
         and existing is not None
         and existing.get("evidence_hash") == dossier_hash
-        and (existing.get("gist") or {}).get("generation_version") == GIST_GENERATION_VERSION
-        and (existing.get("gist") or {}).get("language") == language
-        and ((existing.get("gist") or {}).get("humour_intensity") or {}).get("level") == humour_level
+        and existing_gist.get("generation_version") == GIST_GENERATION_VERSION
+        and existing_gist.get("spoiler_policy_version") == SPOILER_POLICY_VERSION
+        and existing_gist.get("language") == language
+        and (existing_gist.get("humour_intensity") or {}).get("level") == humour_level
+        and not payload_contains_spoiler_leak(existing_gist)
     ):
         result = dict(existing)
         result["regenerated"] = False
@@ -672,10 +706,17 @@ def get_or_generate_gist(
             return latest_copy
 
     try:
+        try:
+            user_reviews = list_reviews(user_id=uid, include_removed=False, limit=60)
+        except Exception:
+            user_reviews = []
+        blocked_phrases = extract_spoiler_phrases(user_reviews)
+
         gist_payload = generate_gist_from_evidence(
             dossier,
             meme_context={"humour_level": humour_level, "language": language},
             provider_fn=provider_fn,
+            blocked_spoiler_phrases=blocked_phrases,
         )
         saved = _safe_upsert_user_gist(
             uid,
@@ -733,6 +774,12 @@ def get_profile_gist(target_user_id: Any, *, viewer_user_id: Any) -> dict[str, A
     if not target_user:
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
 
+    if not is_owner:
+        from app.models.block_model import is_blocked_between
+
+        if is_blocked_between(viewer_oid, target_oid):
+            raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
+
     privacy = {**DEFAULT_PRIVACY_SETTINGS, **(target_user.get("privacy_settings") or {})}
     visibility = str(privacy.get("profile_visibility") or target_user.get("profile_visibility") or "public").lower()
 
@@ -753,6 +800,20 @@ def get_profile_gist(target_user_id: Any, *, viewer_user_id: Any) -> dict[str, A
     stored = get_user_gist(target_oid)
     if not stored:
         return {"status": "not_generated", "gist": None}
+
+    stored_gist = stored.get("gist") or {}
+    if (
+        stored_gist.get("spoiler_policy_version") != SPOILER_POLICY_VERSION
+        or payload_contains_spoiler_leak(stored_gist)
+    ):
+        stored = get_or_generate_gist(
+            target_oid,
+            force_regenerate=True,
+            meme_context={
+                "language": stored_gist.get("language") or "en",
+                "humour_level": (stored_gist.get("humour_intensity") or {}).get("level") or 3,
+            },
+        )
 
     public_gist = {
         "id": stored.get("id"),

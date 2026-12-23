@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useOptionalAuth } from "../context/AuthContext";
+import { fetchContinueWatching } from "../api/activityApi";
 import {
   discoverMovies,
   discoverTv,
@@ -33,6 +34,24 @@ const MEDIA_MODES = [
   { value: "tv", label: "TV Shows" },
 ];
 
+const LANGUAGE_OPTIONS = [
+  { value: "", label: "All Languages" },
+  { value: "en", label: "English" },
+  { value: "hi", label: "Hindi" },
+  { value: "te", label: "Telugu" },
+  { value: "ta", label: "Tamil" },
+  { value: "ml", label: "Malayalam" },
+  { value: "kn", label: "Kannada" },
+  { value: "ko", label: "Korean" },
+  { value: "ja", label: "Japanese" },
+  { value: "es", label: "Spanish" },
+  { value: "fr", label: "French" },
+  { value: "de", label: "German" },
+  { value: "it", label: "Italian" },
+  { value: "zh", label: "Chinese" },
+  { value: "pt", label: "Portuguese" },
+];
+
 const INITIAL_LIST_STATE = { loading: true, items: [], error: "", page: 1, totalPages: 1 };
 
 function isFutureReleaseDate(rawDate) {
@@ -50,6 +69,7 @@ export default function DiscoverPage() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
 
   const [selectedGenre, setSelectedGenre] = useState("");
+  const [selectedLanguage, setSelectedLanguage] = useState("");
   const [yearInput, setYearInput] = useState("");
   const [debouncedYear, setDebouncedYear] = useState("");
   const [minRating, setMinRating] = useState("");
@@ -60,6 +80,7 @@ export default function DiscoverPage() {
   const [genresError, setGenresError] = useState("");
 
   const [curated, setCurated] = useState({ editor_picks: [], talk_of_the_town: [] });
+  const [continueWatching, setContinueWatching] = useState([]);
   const [theatricalSpotlight, setTheatricalSpotlight] = useState({
     loading: true,
     candidates: [],
@@ -98,6 +119,22 @@ export default function DiscoverPage() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [yearInput]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setContinueWatching([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    fetchContinueWatching({ limit: 8 }, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setContinueWatching(Array.isArray(res?.items) ? res.items : []);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -219,7 +256,7 @@ export default function DiscoverPage() {
     /^\d{4}$/.test(debouncedYear) && Number(debouncedYear) >= 1888 ? debouncedYear : "";
 
   const hasActiveFilters = Boolean(
-    selectedGenre || validDebouncedYear || minRating || sortBy !== "popularity.desc"
+    selectedGenre || selectedLanguage || validDebouncedYear || minRating || sortBy !== "popularity.desc"
   );
 
   useEffect(() => {
@@ -237,6 +274,7 @@ export default function DiscoverPage() {
         page: searchPage,
         year: validDebouncedYear || undefined,
         media_type: mediaType,
+        with_original_language: selectedLanguage || undefined,
       },
       { signal: controller.signal }
     )
@@ -263,7 +301,7 @@ export default function DiscoverPage() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, searchPage, validDebouncedYear, mediaType]);
+  }, [debouncedQuery, searchPage, validDebouncedYear, mediaType, selectedLanguage]);
 
   useEffect(() => {
     if (debouncedQuery || !hasActiveFilters) {
@@ -282,7 +320,8 @@ export default function DiscoverPage() {
               sort_by: sortBy,
               year: validDebouncedYear || undefined,
               genre_ids: selectedGenre || undefined,
-              vote_average_gte: minRating || undefined,
+              with_original_language: selectedLanguage || undefined,
+              min_vote_average: minRating || undefined,
             },
             { signal: controller.signal }
           ).then((res) => ({
@@ -297,7 +336,8 @@ export default function DiscoverPage() {
                 sort_by: sortBy,
                 year: validDebouncedYear || undefined,
                 genre_ids: selectedGenre || undefined,
-                vote_average_gte: minRating || undefined,
+                with_original_language: selectedLanguage || undefined,
+                min_vote_average: minRating || undefined,
               },
               { signal: controller.signal }
             ).then((res) => ({
@@ -312,7 +352,8 @@ export default function DiscoverPage() {
                   sort_by: sortBy,
                   year: validDebouncedYear || undefined,
                   genre_ids: selectedGenre || undefined,
-                  vote_average_gte: minRating || undefined,
+                  with_original_language: selectedLanguage || undefined,
+                  min_vote_average: minRating || undefined,
                 },
                 { signal: controller.signal }
               ),
@@ -322,7 +363,8 @@ export default function DiscoverPage() {
                   sort_by: sortBy === "primary_release_date.desc" ? "first_air_date.desc" : sortBy === "revenue.desc" ? "popularity.desc" : sortBy === "title.asc" ? "name.asc" : sortBy,
                   year: validDebouncedYear || undefined,
                   genre_ids: selectedGenre || undefined,
-                  vote_average_gte: minRating || undefined,
+                  with_original_language: selectedLanguage || undefined,
+                  min_vote_average: minRating || undefined,
                 },
                 { signal: controller.signal }
               ).catch(() => ({ data: { results: [], page: 1, total_pages: 1 } })),
@@ -365,12 +407,13 @@ export default function DiscoverPage() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, hasActiveFilters, discoverPage, sortBy, validDebouncedYear, selectedGenre, minRating, mediaType]);
+  }, [debouncedQuery, hasActiveFilters, discoverPage, sortBy, validDebouncedYear, selectedGenre, selectedLanguage, minRating, mediaType]);
 
   function handleResetFilters() {
     setSearchInput("");
     setDebouncedQuery("");
     setSelectedGenre("");
+    setSelectedLanguage("");
     setYearInput("");
     setDebouncedYear("");
     setMinRating("");
@@ -401,6 +444,22 @@ export default function DiscoverPage() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setContinueWatching([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    fetchContinueWatching({ limit: 8 }, { signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setContinueWatching(Array.isArray(res?.items) ? res.items : []);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -611,6 +670,25 @@ export default function DiscoverPage() {
           </label>
 
           <label className="field">
+            <span>Language</span>
+            <select
+              value={selectedLanguage}
+              onChange={(e) => {
+                setSelectedLanguage(e.target.value);
+                setDiscoverPage(1);
+                setSearchPage(1);
+              }}
+              aria-label="Filter by language"
+            >
+              {LANGUAGE_OPTIONS.map((lang) => (
+                <option key={lang.value || "all"} value={lang.value}>
+                  {lang.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field">
             <span>Release Year</span>
             <input
               type="number"
@@ -750,6 +828,58 @@ export default function DiscoverPage() {
             </div>
           )}
         </div>
+      )}
+
+      {!debouncedQuery && !hasActiveFilters && continueWatching.length > 0 && (
+        <section className="card stack" aria-label="Continue Watching">
+          <div className="section-header">
+            <h2>Continue Watching</h2>
+            <span className="muted">Pick up where you left off</span>
+          </div>
+          <div className="movie-carousel">
+            {continueWatching.map((item) => {
+              const poster = getTmdbImageUrl(item.poster_path, "w342");
+              const nextEp = item.next_episode;
+              const epBadge = nextEp
+                ? `S${nextEp.season_number}E${nextEp.episode_number}`
+                : "";
+              return (
+                <Link
+                  key={`cw-${item.tmdb_id}`}
+                  to={`/tv/${item.tmdb_id}`}
+                  className="movie-card"
+                >
+                  <div className="movie-poster-wrap">
+                    {poster ? (
+                      <img
+                        src={poster}
+                        alt={item.title}
+                        className="movie-poster"
+                        width="180"
+                        height="270"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="movie-poster-fallback" aria-hidden="true">
+                        <span>No Poster</span>
+                      </div>
+                    )}
+                    {epBadge && <span className="movie-media-pill">{epBadge}</span>}
+                  </div>
+                  <div className="movie-card-body">
+                    <h3 className="movie-card-title" title={item.title}>
+                      {item.title}
+                    </h3>
+                    <small className="muted">
+                      {item.episodes_watched_count}/{item.total_released_episodes} eps
+                      {nextEp?.name ? ` · ${nextEp.name}` : ""}
+                    </small>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {!debouncedQuery && hasActiveFilters && (

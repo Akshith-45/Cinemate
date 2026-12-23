@@ -23,10 +23,17 @@ from app.utils.rate_limit import rate_limit
 from app.utils.responses import success_response
 from app.utils.validators import validate_json_body, validate_number_range, validate_pagination_page
 
+from app.services.cloudinary_service import (
+    delete_opening_sound_audio,
+    upload_opening_sound_audio,
+)
 from app.services.opening_sound_service import (
+    BUILTIN_PRESET_IDS,
+    DEFAULT_OPENING_SOUND_VOLUME,
     VALID_PRESET_IDS,
     serialize_opening_sound,
-    validate_and_encode_audio_upload,
+    validate_audio_upload,
+    validate_volume,
 )
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
@@ -39,11 +46,12 @@ DEFAULT_SYSTEM_SETTINGS: dict[str, Any] = {
     "maintenance_mode": False,
     "opening_sound_enabled": False,
     "opening_sound_preset": "cinematic_chime",
+    "opening_sound_volume": DEFAULT_OPENING_SOUND_VOLUME,
 }
 
 
 def _serialize_admin_settings(doc: dict[str, Any]) -> dict[str, Any]:
-    sound = serialize_opening_sound(doc)
+    sound = serialize_opening_sound(doc, include_admin_meta=True)
     return {
         "registration_enabled": bool(
             doc.get("registration_enabled", DEFAULT_SYSTEM_SETTINGS["registration_enabled"])
@@ -55,6 +63,10 @@ def _serialize_admin_settings(doc: dict[str, Any]) -> dict[str, Any]:
         "opening_sound_preset": sound["preset"],
         "opening_sound_custom_url": sound["custom_audio_url"],
         "opening_sound_custom_name": sound["custom_name"],
+        "opening_sound_cloudinary_public_id": sound["cloudinary_public_id"],
+        "opening_sound_volume": sound["volume"],
+        "opening_sound_updated_at": sound["updated_at"],
+        "opening_sound_updated_by": sound["updated_by"],
         "supported_sound_presets": sound["supported_presets"],
     }
 
@@ -85,6 +97,7 @@ def update_system_settings():
             "maintenance_mode",
             "opening_sound_enabled",
             "opening_sound_preset",
+            "opening_sound_volume",
         },
     )
     if not payload:
@@ -109,6 +122,9 @@ def update_system_settings():
         else:
             updates["opening_sound_preset"] = preset
 
+    if "opening_sound_volume" in payload:
+        updates["opening_sound_volume"] = validate_volume(payload["opening_sound_volume"])
+
     if errors:
         raise ValidationError(message="Validation failed", errors=errors)
 
@@ -118,7 +134,7 @@ def update_system_settings():
     db = mongo.get_db()
     if updates.get("opening_sound_preset") == "custom":
         existing_doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
-        if not existing_doc.get("opening_sound_custom_data"):
+        if not existing_doc.get("opening_sound_custom_url"):
             raise ValidationError(message="Upload a custom audio clip before selecting 'custom'.")
 
     db[SYSTEM_SETTINGS_COLLECTION].update_one(
@@ -144,32 +160,100 @@ def update_system_settings():
 @require_auth
 @require_roles("admin")
 def upload_opening_sound():
-    """POST /api/admin/settings/opening-sound/upload - Validate and store custom opening audio."""
+    """POST /api/admin/settings/opening-sound/upload - Validate, upload to Cloudinary, and store metadata."""
     file_obj = request.files.get("file")
     if file_obj is None:
         raise ValidationError(message="Audio file is required.")
 
     raw_bytes = file_obj.read()
-    encoded = validate_and_encode_audio_upload(file_obj.filename or "", raw_bytes)
-    now = utc_now()
+    meta = validate_audio_upload(
+        file_obj.filename or "",
+        raw_bytes,
+        content_type=getattr(file_obj, "mimetype", None) or getattr(file_obj, "content_type", None),
+    )
+
     db = mongo.get_db()
+    existing_doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
+    old_public_id = existing_doc.get("opening_sound_cloudinary_public_id")
+
+    uploaded = upload_opening_sound_audio(raw_bytes, filename=meta["custom_name"])
+    now = utc_now()
     db[SYSTEM_SETTINGS_COLLECTION].update_one(
         {"_id": "global"},
         {
             "$set": {
                 "opening_sound_preset": "custom",
-                "opening_sound_custom_data": encoded["custom_audio_url"],
-                "opening_sound_custom_name": encoded["custom_name"],
+                "opening_sound_custom_url": uploaded["secure_url"],
+                "opening_sound_cloudinary_public_id": uploaded["public_id"],
+                "opening_sound_custom_name": meta["custom_name"],
                 "updated_at": now,
                 "updated_by": g.current_user_id,
-            }
+            },
+            "$unset": {
+                "opening_sound_custom_data": "",
+            },
         },
         upsert=True,
     )
+
+    if old_public_id and old_public_id != uploaded["public_id"]:
+        delete_opening_sound_audio(old_public_id)
+
     doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
     return success_response(
         data={"settings": _serialize_admin_settings(doc)},
         message="Opening sound uploaded.",
+        status_code=200,
+    )
+
+
+@admin_bp.delete("/settings/opening-sound/custom")
+@require_auth
+@require_roles("admin")
+def delete_custom_opening_sound():
+    """DELETE /api/admin/settings/opening-sound/custom - Remove custom Cloudinary audio and restore preset."""
+    restore_preset = str(request.args.get("preset") or "cinematic_chime").strip()
+    if restore_preset not in BUILTIN_PRESET_IDS:
+        restore_preset = "cinematic_chime"
+
+    db = mongo.get_db()
+    existing_doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
+    old_public_id = existing_doc.get("opening_sound_cloudinary_public_id")
+
+    now = utc_now()
+    next_preset = (
+        restore_preset
+        if existing_doc.get("opening_sound_preset") in (None, "", "custom")
+        else existing_doc.get("opening_sound_preset")
+    )
+    if next_preset not in BUILTIN_PRESET_IDS:
+        next_preset = "cinematic_chime"
+
+    db[SYSTEM_SETTINGS_COLLECTION].update_one(
+        {"_id": "global"},
+        {
+            "$set": {
+                "opening_sound_preset": next_preset,
+                "updated_at": now,
+                "updated_by": g.current_user_id,
+            },
+            "$unset": {
+                "opening_sound_custom_url": "",
+                "opening_sound_cloudinary_public_id": "",
+                "opening_sound_custom_name": "",
+                "opening_sound_custom_data": "",
+            },
+        },
+        upsert=True,
+    )
+
+    if old_public_id:
+        delete_opening_sound_audio(old_public_id)
+
+    doc = db[SYSTEM_SETTINGS_COLLECTION].find_one({"_id": "global"}) or {}
+    return success_response(
+        data={"settings": _serialize_admin_settings(doc)},
+        message="Custom opening sound removed.",
         status_code=200,
     )
 

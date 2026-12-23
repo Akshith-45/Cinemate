@@ -28,6 +28,7 @@ import ReviewCard from "../components/ReviewCard";
 import ReviewCommentsModal from "../components/ReviewCommentsModal";
 import ReviewFormModal from "../components/ReviewFormModal";
 import { useAuth } from "../context/AuthContext";
+import { useOptionalToast } from "../context/ToastContext";
 import { formatNumericDate } from "../utils/dateFormat";
 
 function formatJoinedDate(isoDate) {
@@ -38,6 +39,7 @@ export default function ProfilePage() {
   const { userId: routeUserId } = useParams();
   const [searchParams] = useSearchParams();
   const { user: currentUser, isAuthenticated, setAuthenticatedUser } = useAuth();
+  const { toastSuccess, toastError } = useOptionalToast();
 
   const isOwnProfile = !routeUserId || (currentUser?.id && routeUserId === currentUser.id);
   const targetUserId = routeUserId || currentUser?.id || "";
@@ -324,8 +326,11 @@ export default function ProfilePage() {
         setReviews((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
       }
       setEditingReview(null);
+      toastSuccess("Review updated!");
     } catch (err) {
-      setReviewFormError(err.message || "Unable to update review.");
+      const msg = err.message || "Unable to update review.";
+      setReviewFormError(msg);
+      toastError(msg);
     } finally {
       setSavingReview(false);
     }

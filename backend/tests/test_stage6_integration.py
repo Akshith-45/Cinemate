@@ -70,7 +70,7 @@ def test_stage6_csrf_and_authorization_boundaries(db_app, monkeypatch):
     pub = anon.get("/api/health/opening-sound")
     assert pub.status_code == 200
     sound = pub.get_json()["data"]["opening_sound"]
-    assert set(sound.keys()) == {"enabled", "preset", "custom_audio_url", "custom_name", "supported_presets"}
+    assert set(sound.keys()) == {"enabled", "preset", "custom_audio_url", "custom_name", "volume", "supported_presets"}
 
 
 def test_stage6_attachment_security_and_sse_recovery_without_duplicates(db_app, monkeypatch):

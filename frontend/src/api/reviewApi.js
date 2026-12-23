@@ -115,3 +115,23 @@ export function unlikeReviewComment(commentId) {
     method: "DELETE",
   });
 }
+
+
+export function fetchMediaVerdictSummary(tmdbId, { media_type = "movie" } = {}, options = {}) {
+  const qs = buildQuery({ media_type });
+  return apiRequest(`/movies/${encodeURIComponent(tmdbId)}/verdict-summary${qs}`, options);
+}
+
+export function submitMediaVerdict(tmdbId, { media_type = "movie", verdict_id } = {}) {
+  return apiRequest(`/movies/${encodeURIComponent(tmdbId)}/verdict`, {
+    method: "PUT",
+    body: { media_type, verdict_id },
+  });
+}
+
+export function removeMediaVerdict(tmdbId, { media_type = "movie" } = {}) {
+  return apiRequest(`/movies/${encodeURIComponent(tmdbId)}/verdict`, {
+    method: "DELETE",
+    body: { media_type },
+  });
+}

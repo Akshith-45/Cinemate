@@ -484,6 +484,10 @@ def invite_user_to_community(
 
     target_oid = _coerce_oid(target_user_id, "user_id")
     actor_oid = _coerce_oid(actor_id, "actor_id")
+    from app.models.block_model import is_blocked_between
+
+    if is_blocked_between(actor_oid, target_oid):
+        raise AuthorizationError(message="You cannot invite this user.")
     db = mongo.get_db()
     target_user = db[USER_COLLECTION].find_one({"_id": target_oid, "account_status": "active"})
     if not target_user:

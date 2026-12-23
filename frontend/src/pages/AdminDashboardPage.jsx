@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  deleteAdminOpeningSoundCustom,
   fetchAdminAiStatus,
   fetchAdminAuditLogs,
   fetchAdminFeaturedCatalog,
@@ -73,6 +74,7 @@ export default function AdminDashboardPage() {
     opening_sound_preset: "cinematic_chime",
     opening_sound_custom_url: "",
     opening_sound_custom_name: "",
+    opening_sound_volume: 0.65,
     supported_sound_presets: [],
   });
   const [soundUploading, setSoundUploading] = useState(false);
@@ -346,6 +348,11 @@ export default function AdminDashboardPage() {
   async function handleUploadOpeningSound(event) {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (file.size > 256 * 1024) {
+      setError("Audio file exceeds the 256 KB maximum upload size.");
+      event.target.value = "";
+      return;
+    }
     setSoundUploading(true);
     setError("");
     try {
@@ -360,11 +367,26 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function handleRemoveCustomOpeningSound() {
+    setSoundUploading(true);
+    setError("");
+    try {
+      const res = await deleteAdminOpeningSoundCustom();
+      if (res?.settings) setSysSettings(res.settings);
+      setActionMsg("Removed custom opening sound and restored preset.");
+    } catch (err) {
+      setError(err?.message || "Unable to remove custom opening sound.");
+    } finally {
+      setSoundUploading(false);
+    }
+  }
+
   async function handlePreviewOpeningSound() {
     setError("");
     const result = await playOpeningSound({
       preset: sysSettings.opening_sound_preset || "cinematic_chime",
       custom_audio_url: sysSettings.opening_sound_custom_url || "",
+      volume: sysSettings.opening_sound_volume ?? 0.65,
     });
     if (!result?.played) {
       setActionMsg("Preview triggered (browser audio context unavailable or blocked).");
@@ -1322,7 +1344,32 @@ export default function AdminDashboardPage() {
                       {preset.label}
                     </option>
                   ))}
+                  {sysSettings.opening_sound_custom_url && (
+                    <option value="custom">
+                      Custom Audio ({sysSettings.opening_sound_custom_name || "Uploaded"})
+                    </option>
+                  )}
                 </select>
+              </label>
+
+              <label className="field" style={{ minWidth: "160px" }}>
+                <span>
+                  Volume ({Math.round((sysSettings.opening_sound_volume ?? 0.65) * 100)}%)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  aria-label="Opening Sound Volume"
+                  value={sysSettings.opening_sound_volume ?? 0.65}
+                  onChange={(e) =>
+                    setSysSettings((prev) => ({
+                      ...prev,
+                      opening_sound_volume: Number(e.target.value),
+                    }))
+                  }
+                />
               </label>
 
               <button
@@ -1340,6 +1387,7 @@ export default function AdminDashboardPage() {
                   handleUpdateOpeningSound({
                     opening_sound_enabled: Boolean(sysSettings.opening_sound_enabled),
                     opening_sound_preset: sysSettings.opening_sound_preset || "cinematic_chime",
+                    opening_sound_volume: Number(sysSettings.opening_sound_volume ?? 0.65),
                   })
                 }
               >
@@ -1349,7 +1397,11 @@ export default function AdminDashboardPage() {
 
             <div className="row-actions">
               <label className="field">
-                <span>Upload Custom Audio (.mp3, .wav, .ogg, max 256 KB)</span>
+                <span>
+                  {sysSettings.opening_sound_custom_url
+                    ? "Replace Custom Audio (.mp3, .wav, .ogg, max 256 KB)"
+                    : "Upload Custom Audio (.mp3, .wav, .ogg, max 256 KB)"}
+                </span>
                 <input
                   type="file"
                   accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg"
@@ -1362,9 +1414,10 @@ export default function AdminDashboardPage() {
                 <button
                   type="button"
                   className="button button-secondary"
-                  onClick={() => handleUpdateOpeningSound({ opening_sound_custom_url: "" })}
+                  disabled={soundUploading}
+                  onClick={handleRemoveCustomOpeningSound}
                 >
-                  Clear Custom Audio ({sysSettings.opening_sound_custom_name || "Custom"})
+                  Remove Custom Audio ({sysSettings.opening_sound_custom_name || "Custom"})
                 </button>
               )}
             </div>

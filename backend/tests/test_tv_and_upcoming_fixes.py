@@ -412,3 +412,61 @@ def test_tv_season_details_endpoint_validation_caching_and_failures(db_app, monk
     # TMDB failure propagates cleanly
     r_fail = client.get("/api/tv/1399/seasons/99")
     assert r_fail.status_code == 404
+
+
+def test_discover_language_filter_movies_tv_and_intelligent_search(client, monkeypatch):
+    from app.services import tmdb_service
+
+    captured_calls = []
+
+    def fake_fetch_tmdb(endpoint, params=None, **kwargs):
+        captured_calls.append((endpoint, dict(params or {})))
+        if endpoint == "/discover/movie":
+            return {
+                "page": 1,
+                "total_pages": 1,
+                "results": [{"id": 101, "title": "RRR", "original_language": "te"}],
+            }
+        if endpoint == "/discover/tv":
+            return {
+                "page": 1,
+                "total_pages": 1,
+                "results": [{"id": 202, "name": "Mirzapur", "original_language": "hi"}],
+            }
+        if endpoint == "/search/tv":
+            return {
+                "page": 1,
+                "total_pages": 1,
+                "results": [
+                    {"id": 301, "name": "Hindi Show", "original_language": "hi"},
+                    {"id": 302, "name": "English Show", "original_language": "en"},
+                ],
+            }
+        return {"page": 1, "total_pages": 1, "results": []}
+
+    monkeypatch.setattr(tmdb_service, "_fetch_tmdb", fake_fetch_tmdb)
+
+    # 1. Movie discover with with_original_language + genre + min_vote_average
+    res_mv = client.get("/api/movies/discover?with_original_language=te&genre_ids=28&min_vote_average=7")
+    assert res_mv.status_code == 200
+    assert captured_calls[-1][0] == "/discover/movie"
+    assert captured_calls[-1][1]["with_original_language"] == "te"
+    assert captured_calls[-1][1]["with_genres"] == "28"
+    assert captured_calls[-1][1]["vote_average.gte"] == 7.0
+
+    # 2. TV discover with with_original_language + min_vote_average
+    res_tv = client.get("/api/tv/discover?with_original_language=hi&min_vote_average=8")
+    assert res_tv.status_code == 200
+    assert captured_calls[-1][0] == "/discover/tv"
+    assert captured_calls[-1][1]["with_original_language"] == "hi"
+    assert captured_calls[-1][1]["vote_average.gte"] == 8.0
+
+    # 3. Intelligent TV search combined with with_original_language filters results
+    res_search = client.get("/api/movies/search/intelligent?query=show&media_type=tv&with_original_language=hi")
+    assert res_search.status_code == 200
+    items = res_search.get_json()["data"]["results"]
+    assert [item["id"] for item in items] == [301]
+
+    # 4. Invalid language code rejected cleanly
+    bad_res = client.get("/api/movies/discover?with_original_language=123")
+    assert bad_res.status_code == 400

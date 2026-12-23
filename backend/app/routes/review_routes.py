@@ -86,6 +86,60 @@ def list_media_reviews_route(tmdb_id: str):
     return success_response(data=result, message="Reviews retrieved.")
 
 
+@review_bp.get("/api/movies/<tmdb_id>/verdict-summary")
+@optional_auth
+@_reviews_rate_limit()
+def get_media_verdict_summary_route(tmdb_id: str):
+    """GET /api/movies/<tmdb_id>/verdict-summary - Aggregated Community Verdict counts & percentages."""
+    _validate_query_params({"media_type"})
+    media_type = request.args.get("media_type") or "movie"
+    summary = review_service.get_media_verdict_summary(
+        tmdb_id,
+        media_type,
+        viewer_user_id=getattr(g, "current_user_id", None),
+    )
+    return success_response(data={"verdict_summary": summary}, message="Community verdict retrieved.")
+
+
+@review_bp.put("/api/movies/<tmdb_id>/verdict")
+@require_auth
+@_reviews_rate_limit()
+def set_media_verdict_route(tmdb_id: str):
+    """PUT /api/movies/<tmdb_id>/verdict - Submit or change the user's Community Verdict vote."""
+    _validate_query_params({"media_type"})
+    payload = validate_json_body(
+        request,
+        required_fields={"verdict_id"},
+        allowed_fields={"verdict_id", "media_type"},
+    )
+    media_type = payload.get("media_type") or request.args.get("media_type") or "movie"
+    summary = review_service.set_media_verdict(
+        g.current_user_id,
+        tmdb_id,
+        media_type,
+        payload["verdict_id"],
+    )
+    return success_response(data={"verdict_summary": summary}, message="Verdict saved.")
+
+
+@review_bp.delete("/api/movies/<tmdb_id>/verdict")
+@require_auth
+@_reviews_rate_limit()
+def clear_media_verdict_route(tmdb_id: str):
+    """DELETE /api/movies/<tmdb_id>/verdict - Remove the user's Community Verdict vote."""
+    _validate_query_params({"media_type"})
+    media_type = request.args.get("media_type") or "movie"
+    if request.data and request.data.strip():
+        payload = validate_json_body(request, allowed_fields={"media_type"})
+        media_type = payload.get("media_type") or media_type
+    summary = review_service.clear_media_verdict(
+        g.current_user_id,
+        tmdb_id,
+        media_type,
+    )
+    return success_response(data={"verdict_summary": summary}, message="Verdict removed.")
+
+
 @review_bp.post("/api/movies/<tmdb_id>/reviews")
 @require_auth
 @_reviews_rate_limit()

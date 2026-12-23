@@ -14,6 +14,11 @@ import {
   peekIntelligentSimilar,
   resolveProviderLogoUrl,
 } from "../api/movieApi";
+import {
+  fetchTvShowProgress,
+  markTvEpisodeWatched,
+  unmarkTvEpisodeWatched,
+} from "../api/activityApi";
 import AddToCollectionModal from "../components/AddToCollectionModal";
 import ShareMediaModal from "../components/ShareMediaModal";
 import DatePill from "../components/DatePill";
@@ -295,6 +300,8 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
     data: null,
     seasonNumber: null,
   });
+  const [tvProgress, setTvProgress] = useState(null);
+  const [episodeBusyKey, setEpisodeBusyKey] = useState("");
   const [collectionModalOpen, setCollectionModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const recSeqRef = useRef(0);
@@ -632,6 +639,40 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
 
     return () => controller.abort();
   }, [tmdbId, resolvedMediaType, watchRegion, user?.preferred_country, watchRetryCount]);
+
+  useEffect(() => {
+    if (resolvedMediaType !== "tv" || !user?.id || !tmdbId) {
+      setTvProgress(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    fetchTvShowProgress(tmdbId, { signal: controller.signal })
+      .then((prog) => {
+        if (!controller.signal.aborted) {
+          setTvProgress(prog || null);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [resolvedMediaType, user?.id, tmdbId]);
+
+  async function handleToggleEpisodeWatched(seasonNum, episodeNum, currentlyWatched) {
+    const key = `${seasonNum}:${episodeNum}`;
+    if (episodeBusyKey) return;
+    setEpisodeBusyKey(key);
+    try {
+      const res = currentlyWatched
+        ? await unmarkTvEpisodeWatched(tmdbId, seasonNum, episodeNum)
+        : await markTvEpisodeWatched(tmdbId, seasonNum, episodeNum);
+      if (res?.progress) {
+        setTvProgress(res.progress);
+      }
+    } catch {
+      // Non-blocking; leave previous state intact
+    } finally {
+      setEpisodeBusyKey("");
+    }
+  }
 
   if (loading) {
     return (
@@ -1024,8 +1065,19 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
               <p className="muted" style={{ margin: "0.2rem 0 0" }}>
                 {totalSeasonsCount} {totalSeasonsCount === 1 ? "Season" : "Seasons"} ·{" "}
                 {totalEpisodesCount} {totalEpisodesCount === 1 ? "Episode" : "Episodes"}
+                {tvProgress && (
+                  <>
+                    {" "}· {tvProgress.episodes_watched_count} / {tvProgress.total_released_episodes} watched
+                    {tvProgress.specials_watched_count > 0
+                      ? ` (${tvProgress.specials_watched_count} Specials)`
+                      : ""}
+                  </>
+                )}
               </p>
             </div>
+            {tvProgress?.show_completed && (
+              <span className="badge">Completed</span>
+            )}
           </div>
 
           {sortedSeasons.length === 0 ? (
@@ -1172,6 +1224,33 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
                                 <strong className="episode-title">
                                   {ep.name || `Episode ${ep.episode_number}`}
                                 </strong>
+                                {user?.id && (() => {
+                                  const sNum = Number(selectedSeasonNumber);
+                                  const watchedList = tvProgress?.watched_episodes_by_season?.[String(sNum)] || [];
+                                  const isEpWatched = watchedList.includes(Number(ep.episode_number));
+                                  const isReleasedEp = !ep.air_date || isDateReleased(ep.air_date);
+                                  const busy = episodeBusyKey === `${sNum}:${ep.episode_number}`;
+                                  return (
+                                    <button
+                                      type="button"
+                                      className={`button button-sm ${isEpWatched ? "" : "button-secondary"}`}
+                                      style={{ marginLeft: "auto" }}
+                                      disabled={!isReleasedEp || busy}
+                                      aria-pressed={isEpWatched}
+                                      onClick={() =>
+                                        handleToggleEpisodeWatched(sNum, ep.episode_number, isEpWatched)
+                                      }
+                                    >
+                                      {busy
+                                        ? "Saving..."
+                                        : !isReleasedEp
+                                          ? "Unreleased"
+                                          : isEpWatched
+                                            ? "Watched ✓"
+                                            : "Mark Watched"}
+                                    </button>
+                                  );
+                                })()}
                               </div>
                               {(epDate || epRuntime) && (
                                 <div className="muted episode-meta">

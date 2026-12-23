@@ -127,6 +127,44 @@ def decline_follow_request(requester_id: str):
     )
 
 
+@social_bp.post("/<target_user_id>/block")
+@require_auth
+@rate_limit("users_block", default_max=30, default_window=60)
+def block_user(target_user_id: str):
+    """POST /api/users/<target_user_id>/block - Block a user across social and messaging."""
+    data = social_service.block_user(g.current_user_id, target_user_id)
+    return success_response(
+        data=data,
+        message="User blocked.",
+        status_code=200,
+    )
+
+
+@social_bp.delete("/<target_user_id>/block")
+@require_auth
+@rate_limit("users_block", default_max=30, default_window=60)
+def unblock_user(target_user_id: str):
+    """DELETE /api/users/<target_user_id>/block - Unblock a previously blocked user."""
+    data = social_service.unblock_user(g.current_user_id, target_user_id)
+    return success_response(
+        data=data,
+        message="User unblocked.",
+        status_code=200,
+    )
+
+
+@social_bp.get("/blocks")
+@require_auth
+def list_blocked_users():
+    """GET /api/users/blocks - List users blocked by the authenticated user."""
+    data = social_service.list_blocked_users(g.current_user_id)
+    return success_response(
+        data=data,
+        message="Blocked users retrieved.",
+        status_code=200,
+    )
+
+
 @social_bp.get("/<target_user_id>/followers")
 @require_auth
 @rate_limit("users_follow_list", default_max=45, default_window=60)

@@ -109,6 +109,7 @@ def intelligent_search_movies(
     language: str = "en-US",
     region: str = "US",
     media_type: str = "movie",
+    with_original_language: str | None = None,
 ) -> dict[str, Any]:
     """Search movies/TV with franchise-continuation detection and natural-language intent parsing."""
     if not isinstance(query, str) or not query.strip():
@@ -124,15 +125,21 @@ def intelligent_search_movies(
         )
 
     cleaned_q = query.strip()
+    explicit_lang = (
+        str(with_original_language).strip().lower()[:5]
+        if with_original_language is not None and str(with_original_language).strip()
+        else None
+    )
     intent = _parse_search_intent(cleaned_q)
 
     if intent["is_intent_query"]:
+        effective_original_lang = explicit_lang or intent["language_code"]
         if mtype == "tv":
             tv_kwargs: dict[str, Any] = {
                 "page": page,
                 "genre_ids": intent["genre_ids"] or None,
-                "with_original_language": intent["language_code"],
-                "sort_by": "vote_average.desc" if intent["language_code"] else "popularity.desc",
+                "with_original_language": effective_original_lang,
+                "sort_by": "vote_average.desc" if effective_original_lang else "popularity.desc",
                 "vote_average_gte": 6.0,
                 "language": language,
             }
@@ -160,8 +167,8 @@ def intelligent_search_movies(
         disc_kwargs: dict[str, Any] = {
             "page": page,
             "genre_ids": intent["genre_ids"] or None,
-            "with_original_language": intent["language_code"],
-            "sort_by": "vote_average.desc" if intent["language_code"] else "popularity.desc",
+            "with_original_language": effective_original_lang,
+            "sort_by": "vote_average.desc" if effective_original_lang else "popularity.desc",
             "vote_average_gte": 6.0,
             "language": language,
             "region": region,
@@ -180,7 +187,7 @@ def intelligent_search_movies(
                 tv_res = tmdb_service.discover_tv(
                     page=page,
                     genre_ids=intent["genre_ids"] or None,
-                    with_original_language=intent["language_code"],
+                    with_original_language=effective_original_lang,
                     sort_by=disc_kwargs["sort_by"],
                     vote_average_gte=6.0,
                     first_air_date_year=year,
@@ -223,6 +230,11 @@ def intelligent_search_movies(
             language=language,
         )
         results = [{**r, "media_type": "tv"} for r in ((search_res or {}).get("results") or []) if isinstance(r, dict)]
+        if explicit_lang:
+            results = [
+                r for r in results
+                if str(r.get("original_language") or "").strip().lower() == explicit_lang
+            ]
         return {
             "results": results,
             "page": (search_res or {}).get("page", 1),
@@ -253,6 +265,11 @@ def intelligent_search_movies(
                 r
                 for r in results
                 if str(r.get("release_date") or r.get("first_air_date") or "").startswith(year_prefix)
+            ]
+        if explicit_lang:
+            results = [
+                r for r in results
+                if str(r.get("original_language") or "").strip().lower() == explicit_lang
             ]
         return {
             "results": results,
@@ -328,6 +345,15 @@ def intelligent_search_movies(
                 pass
 
     eligible_continuations = filter_released_items(related_continuations)
+    if explicit_lang:
+        results = [
+            r for r in results
+            if str(r.get("original_language") or "").strip().lower() == explicit_lang
+        ]
+        eligible_continuations = [
+            r for r in eligible_continuations
+            if str(r.get("original_language") or "").strip().lower() == explicit_lang
+        ]
     return {
         "results": results,
         "page": (search_res or {}).get("page", 1),

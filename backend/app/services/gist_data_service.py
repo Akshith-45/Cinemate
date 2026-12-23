@@ -16,6 +16,7 @@ from app.models.collection_model import COLLECTIONS_COLLECTION
 from app.models.movie_feature_model import get_movie_features_batch
 from app.models.review_model import list_reviews
 from app.models.user_movie_state_model import list_user_movie_states
+from app.services.gist_prompt_service import SPOILER_POLICY_VERSION, sanitize_review_text_for_gist
 from app.services.personality_service import build_personality_evidence, compute_evidence_hash
 from app.utils.validators import validate_object_id
 
@@ -156,18 +157,20 @@ def build_gist_dossier(user_id: Any) -> dict[str, Any]:
         "ratings_by_genre": genre_avg_ratings[:6],
     }
 
-    # Reviews for AI sentiment & irony analysis
+    # Reviews for AI sentiment & irony analysis (strictly exclude spoiler-marked reviews)
     state_by_key = {(int(s["tmdb_id"]), str(s["media_type"])): s for s in states if s.get("tmdb_id") is not None}
     reviews_for_sentiment: list[dict[str, Any]] = []
-    for r in reviews[:20]:
+    for r in reviews:
+        if r.get("contains_spoilers"):
+            continue
         tid = int(r["tmdb_id"])
         mtype = str(r["media_type"])
         title = _title_for(tid, mtype)
         st = state_by_key.get((tid, mtype)) or {}
         st_rating = _safe_float(st.get("rating"))
         verdict = str(r.get("verdict_id") or "")
-        body = str(r.get("body") or "").strip()
-        headline = str(r.get("title") or "").strip()
+        body = sanitize_review_text_for_gist(r.get("body") or "")
+        headline = sanitize_review_text_for_gist(r.get("title") or "")
         if st_rating is not None and st_rating >= 8.0 and verdict in {"skip", "timepass"}:
             contradictions.append(
                 f"Gave '{title}' {st_rating}/10 but logged review verdict '{verdict}'."
@@ -187,6 +190,8 @@ def build_gist_dossier(user_id: Any) -> dict[str, Any]:
                 "likes_count": int(r.get("likes_count") or 0),
             }
         )
+        if len(reviews_for_sentiment) >= 20:
+            break
 
     # Watchlist (strictly separate from watched)
     watchlist_titles = [
@@ -227,6 +232,7 @@ def build_gist_dossier(user_id: Any) -> dict[str, Any]:
         "count": collections_count,
         "names": collection_names[:6],
     }
+    dossier["spoiler_policy_version"] = SPOILER_POLICY_VERSION
     return dossier
 
 

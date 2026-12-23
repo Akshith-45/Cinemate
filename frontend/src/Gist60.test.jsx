@@ -263,4 +263,36 @@ describe("CineMate Gist 6.0 Page", () => {
     expect(screen.getByTestId("gist-progress-badge").textContent).toContain("0 / 3 signals logged");
     expect(screen.getByText(/at least 3 cinematic signals/i)).toBeTruthy();
   });
+
+  it("displays spoiler-free Gist personality without leaking spoiler review text", async () => {
+    mocks.fetchMyGist.mockResolvedValueOnce({
+      gist: {
+        version: 2,
+        confidence: 0.72,
+        insufficient_activity: false,
+        evidence_snapshot: { watched_count: 8, total_signals: 10 },
+        gist: {
+          status: "ready",
+          spoiler_policy_version: "v2_spoiler_safe",
+          provider_used: "gemini",
+          provider_status: "success",
+          headline: "Blud Lives for Mystery Vibes",
+          vibe_summary: "Highkey locked into late-night thrillers without spoiling the plot.",
+          narrative: "Your pacing and genre loyalty stay undefeated fam.",
+          observations: ["Watched 8 titles with a 8.4/10 average"],
+          tags: ["mystery-lover"],
+          verdict_line: "Certified thriller binge energy.",
+        },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <GistPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Blud Lives for Mystery Vibes")).toBeTruthy();
+    expect(screen.getByText(/Certified thriller binge energy/i)).toBeTruthy();
+  });
 });

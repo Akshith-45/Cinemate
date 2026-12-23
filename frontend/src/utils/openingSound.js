@@ -23,7 +23,13 @@ export function setOpeningSoundMuted(muted) {
   }
 }
 
-function playPresetWithWebAudio(presetId) {
+function normalizeVolume(rawVolume) {
+  const parsed = Number(rawVolume);
+  if (!Number.isFinite(parsed)) return 0.65;
+  return Math.min(1, Math.max(0, Math.round(parsed * 100) / 100));
+}
+
+function playPresetWithWebAudio(presetId, volume = 0.65) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) {
     return { played: false, blocked: false };
@@ -44,10 +50,11 @@ function playPresetWithWebAudio(presetId) {
       return { played: false, blocked: true };
     }
 
+    const effectiveVolume = normalizeVolume(volume);
     const now = ctx.currentTime;
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.001, now);
-    master.gain.exponentialRampToValueAtTime(0.14, now + 0.04);
+    master.gain.exponentialRampToValueAtTime(Math.max(0.002, 0.22 * effectiveVolume), now + 0.04);
     master.gain.exponentialRampToValueAtTime(0.0008, now + 0.9);
     master.connect(ctx.destination);
 
@@ -111,11 +118,12 @@ function playPresetWithWebAudio(presetId) {
 export async function playOpeningSound(config = {}) {
   const customUrl = String(config?.custom_audio_url || "").trim();
   const presetId = String(config?.preset || "cinematic_chime").trim();
+  const volume = normalizeVolume(config?.volume);
 
-  if (customUrl && typeof Audio !== "undefined") {
+  if (presetId === "custom" && customUrl && typeof Audio !== "undefined") {
     try {
       const audio = new Audio(customUrl);
-      audio.volume = 0.65;
+      audio.volume = volume;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.then === "function") {
         await playPromise;
@@ -125,9 +133,9 @@ export async function playOpeningSound(config = {}) {
       if (err?.name === "NotAllowedError") {
         return { played: false, blocked: true };
       }
-      // Fall back to preset if custom URL fails to decode
+      // Fall back to preset if custom URL fails to decode or load
     }
   }
 
-  return playPresetWithWebAudio(presetId);
+  return playPresetWithWebAudio(presetId === "custom" ? "cinematic_chime" : presetId, volume);
 }

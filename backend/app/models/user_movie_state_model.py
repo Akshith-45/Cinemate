@@ -12,6 +12,7 @@ from pymongo.errors import PyMongoError
 
 from app.extensions import mongo
 from app.models.user_model import utc_now
+from app.models.verdict_model import validate_verdict_id
 from app.utils.db_indexes import ensure_indexes_once
 from app.utils.errors import DatabaseConnectionError, ValidationError
 from app.utils.validators import (
@@ -38,6 +39,7 @@ _DEFAULT_STATE_FIELDS: dict[str, Any] = {
     "liked_at": None,
     "rating": None,
     "rated_at": None,
+    "verdict_id": None,
     "movie_snapshot": {},
 }
 
@@ -91,6 +93,7 @@ def _serialize_user_movie_state(doc: dict[str, Any]) -> dict[str, Any]:
         "liked_at": _as_utc(doc.get("liked_at")),
         "rating": doc.get("rating"),
         "rated_at": _as_utc(doc.get("rated_at")),
+        "verdict_id": doc.get("verdict_id"),
         "movie_snapshot": doc.get("movie_snapshot") or {},
         "created_at": _as_utc(doc["created_at"]),
         "updated_at": _as_utc(doc["updated_at"]),
@@ -204,6 +207,10 @@ def _validate_state_updates(updates: dict[str, Any] | None) -> dict[str, Any]:
 
     if "rating" in updates:
         cleaned["rating"] = validate_rating(updates["rating"], allow_none=True)
+
+    if "verdict_id" in updates:
+        raw_vid = updates["verdict_id"]
+        cleaned["verdict_id"] = validate_verdict_id(raw_vid, "verdict_id") if raw_vid is not None else None
 
     if "movie_snapshot" in updates:
         cleaned["movie_snapshot"] = validate_movie_snapshot(updates["movie_snapshot"])

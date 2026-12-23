@@ -11,9 +11,11 @@ import { setCsrfToken } from "../api/client";
 import GoogleLoginButton from "../components/GoogleLoginButton";
 import RaidLogo from "../components/RaidLogo";
 import { useAuth } from "../context/AuthContext";
+import { useOptionalToast } from "../context/ToastContext";
 
 export default function LoginPage() {
   const { isAuthenticated, user, loading, setAuthenticatedUser } = useAuth();
+  const { toastSuccess, toastError } = useOptionalToast();
   const [mode, setMode] = useState("login"); // "login" | "register" | "reset"
   const [errorMessage, setErrorMessage] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -44,13 +46,14 @@ export default function LoginPage() {
   const location = useLocation();
 
   const handleSuccess = useCallback(
-    (data) => {
+    (data, toastMessage = "Signed in successfully.") => {
       setErrorMessage("");
       setStatusMessage("");
       if (data?.csrf_token) {
         setCsrfToken(data.csrf_token);
       }
       setAuthenticatedUser(data.user);
+      toastSuccess(toastMessage, { dedupeKey: "auth-login-success" });
       if (data.user?.role === "admin") {
         navigate("/admin", { replace: true });
         return;
@@ -62,12 +65,16 @@ export default function LoginPage() {
       const nextPath = location.state?.from?.pathname || "/profile";
       navigate(nextPath, { replace: true });
     },
-    [location.state, navigate, setAuthenticatedUser]
+    [location.state, navigate, setAuthenticatedUser, toastSuccess]
   );
 
-  const handleError = useCallback((message) => {
-    setErrorMessage(message);
-  }, []);
+  const handleError = useCallback(
+    (message) => {
+      setErrorMessage(message);
+      toastError(message);
+    },
+    [toastError]
+  );
 
   async function handlePasswordLogin(e) {
     e.preventDefault();
@@ -79,9 +86,11 @@ export default function LoginPage() {
         identifier: normalizeLoginIdentifier(identifier),
         password,
       });
-      handleSuccess(res.data || res);
+      handleSuccess(res.data || res, "Signed in successfully.");
     } catch (err) {
-      setErrorMessage(err?.message || "Unable to sign in.");
+      const msg = err?.message || "Unable to sign in.";
+      setErrorMessage(msg);
+      toastError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -103,10 +112,12 @@ export default function LoginPage() {
         email: regEmail.trim(),
         password: regPassword,
       });
-      handleSuccess(res.data || res);
+      handleSuccess(res.data || res, "Account created! Welcome to RAID.");
     } catch (err) {
       const fieldErrors = err?.errors ? Object.values(err.errors).join(" ") : "";
-      setErrorMessage(fieldErrors || err?.message || "Unable to create account.");
+      const msg = fieldErrors || err?.message || "Unable to create account.";
+      setErrorMessage(msg);
+      toastError(msg);
     } finally {
       setSubmitting(false);
     }

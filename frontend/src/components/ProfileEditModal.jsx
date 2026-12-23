@@ -8,6 +8,7 @@ import {
   uploadProfilePicture,
 } from "../api/userApi";
 import { useAuth } from "../context/AuthContext";
+import { useOptionalToast } from "../context/ToastContext";
 import { resolvePreferredCountry } from "../utils/regionConfig";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -16,6 +17,7 @@ const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,20}$/;
 
 export default function ProfileEditModal({ open, onClose }) {
   const { user, setAuthenticatedUser } = useAuth();
+  const { toastSuccess, toastError } = useOptionalToast();
 
   const [displayName, setDisplayName] = useState(user?.display_name || "");
   const [bio, setBio] = useState(user?.bio || "");
@@ -97,6 +99,22 @@ export default function ProfileEditModal({ open, onClose }) {
     return () => window.clearTimeout(timer);
   }, [open, username, user?.username]);
 
+  useEffect(() => {
+    if (!open) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
   async function handleProfileSave(event) {
@@ -112,8 +130,11 @@ export default function ProfileEditModal({ open, onClose }) {
       });
       setAuthenticatedUser(res.data.user);
       setFeedback({ type: "success", message: "Profile updated.", errors: {} });
+      toastSuccess("Profile updated!");
     } catch (err) {
-      setFeedback({ type: "error", message: err.message, errors: err.errors || {} });
+      const msg = err.message || "Unable to update profile.";
+      setFeedback({ type: "error", message: msg, errors: err.errors || {} });
+      toastError(msg);
     } finally {
       setSavingProfile(false);
     }
@@ -127,8 +148,11 @@ export default function ProfileEditModal({ open, onClose }) {
       const res = await updateUsername(username.trim());
       setAuthenticatedUser(res.data.user);
       setFeedback({ type: "success", message: "Username updated.", errors: {} });
+      toastSuccess("Username updated!");
     } catch (err) {
-      setFeedback({ type: "error", message: err.message, errors: err.errors || {} });
+      const msg = err.message || "Unable to update username.";
+      setFeedback({ type: "error", message: msg, errors: err.errors || {} });
+      toastError(msg);
     } finally {
       setSavingUsername(false);
     }
@@ -142,8 +166,11 @@ export default function ProfileEditModal({ open, onClose }) {
       const res = await updatePrivacySettings(privacy);
       setAuthenticatedUser(res.data.user);
       setFeedback({ type: "success", message: "Privacy settings updated.", errors: {} });
+      toastSuccess("Privacy settings updated!");
     } catch (err) {
-      setFeedback({ type: "error", message: err.message, errors: err.errors || {} });
+      const msg = err.message || "Unable to update privacy settings.";
+      setFeedback({ type: "error", message: msg, errors: err.errors || {} });
+      toastError(msg);
     } finally {
       setSavingPrivacy(false);
     }

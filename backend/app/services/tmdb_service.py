@@ -639,6 +639,21 @@ def get_now_playing_movies(
     return _fetch_tmdb("/movie/now_playing", params=params)
 
 
+def _normalize_original_language(value: Any) -> str | None:
+    """Validate and normalize an optional ISO 639-1/639-2 original language filter code."""
+    if value is None:
+        return None
+    cleaned = str(value).strip().lower()
+    if not cleaned:
+        return None
+    if not cleaned.isalpha() or not (2 <= len(cleaned) <= 5):
+        raise ValidationError(
+            message="Validation failed",
+            errors={"with_original_language": "Language code must be 2–5 letters (e.g. 'en', 'hi')."},
+        )
+    return cleaned
+
+
 def discover_movies(
     *,
     page: Any = 1,
@@ -673,8 +688,9 @@ def discover_movies(
         params["primary_release_year"] = validated_year
     if validated_genres:
         params["with_genres"] = ",".join(str(gid) for gid in validated_genres)
-    if with_original_language is not None and str(with_original_language).strip():
-        params["with_original_language"] = str(with_original_language).strip().lower()[:5]
+    normalized_orig_lang = _normalize_original_language(with_original_language)
+    if normalized_orig_lang:
+        params["with_original_language"] = normalized_orig_lang
     if primary_release_date_gte is not None and str(primary_release_date_gte).strip():
         params["primary_release_date.gte"] = str(primary_release_date_gte).strip()[:10]
     if primary_release_date_lte is not None and str(primary_release_date_lte).strip():
@@ -916,16 +932,22 @@ def discover_tv(
     page: Any = 1,
     sort_by: Any = "popularity.desc",
     year: Any = None,
+    first_air_date_year: Any = None,
     genre_ids: Any = None,
     language: str = "en-US",
+    with_original_language: str | None = None,
+    min_vote_average: float | None = None,
+    vote_average_gte: float | None = None,
     include_adult: bool = False,
 ) -> dict[str, Any]:
     """Discover TMDB TV shows with validated sorting and filtering parameters."""
     validated_page = validate_pagination_page(page)
     validated_sort = validate_movie_sort_by(sort_by)
-    validated_year = validate_release_year(year, field_name="year", required=False)
+    effective_year = first_air_date_year if first_air_date_year is not None else year
+    validated_year = validate_release_year(effective_year, field_name="year", required=False)
     validated_genres = validate_genre_ids(genre_ids, field_name="genre_ids", required=False)
     validated_lang = validate_language_code(language, field_name="language")
+    normalized_orig_lang = _normalize_original_language(with_original_language)
 
     params: dict[str, Any] = {
         "page": validated_page,
@@ -937,6 +959,13 @@ def discover_tv(
         params["first_air_date_year"] = validated_year
     if validated_genres:
         params["with_genres"] = ",".join(str(gid) for gid in validated_genres)
+    if normalized_orig_lang:
+        params["with_original_language"] = normalized_orig_lang
+    effective_min_vote = min_vote_average if min_vote_average is not None else vote_average_gte
+    if effective_min_vote is not None:
+        params["vote_average.gte"] = float(
+            validate_number_range(effective_min_vote, "min_vote_average", min_val=0.0, max_val=10.0)
+        )
     if validated_sort == "vote_average.desc":
         params["vote_count.gte"] = 100
     return _fetch_tmdb("/discover/tv", params=params)

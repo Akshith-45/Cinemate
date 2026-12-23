@@ -550,6 +550,18 @@ def build_user_wrapped(
         total_unique = len(unique_movies) + len(unique_tv)
         has_sufficient_activity = total_unique > 0
         gist_doc = ai_gist_service.get_or_generate_gist(uid, force_regenerate=False)
+        gist_inner = (
+            gist_doc.get("gist")
+            if isinstance(gist_doc, dict) and isinstance(gist_doc.get("gist"), dict)
+            else (gist_doc if isinstance(gist_doc, dict) else {})
+        )
+        personality_title = str(gist_inner.get("title") or gist_inner.get("headline") or "").strip()
+        personality_punchline = str(
+            gist_inner.get("punchline") or gist_inner.get("verdict_line") or ""
+        ).strip()
+        personality_allegations = list(
+            gist_inner.get("allegations") or gist_inner.get("observations") or []
+        )[:3]
         evolution = _build_evolution_summary(
             curr_pref, prev_pref, current_label=window["label"]
         )
@@ -622,11 +634,11 @@ def build_user_wrapped(
             "personality": {
                 "scope": "lifetime",
                 "scope_label": "Overall RAID Personality (All-Time)",
-                "title": gist_doc.get("title", ""),
-                "punchline": gist_doc.get("punchline", ""),
-                "allegations": list(gist_doc.get("allegations") or [])[:3],
-                "confidence": float(gist_doc.get("confidence", 0.0)),
-                "insufficient_activity": bool(gist_doc.get("insufficient_activity", True)),
+                "title": personality_title,
+                "punchline": personality_punchline,
+                "allegations": personality_allegations,
+                "confidence": float((gist_doc or {}).get("confidence", 0.0)),
+                "insufficient_activity": bool((gist_doc or {}).get("insufficient_activity", True)),
             },
             "evolution": evolution,
             "featured_posters": featured_posters,
