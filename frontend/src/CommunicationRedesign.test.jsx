@@ -259,4 +259,21 @@ describe("CineMate Communication Redesign", () => {
     });
     expect(await screen.findByText("Shared to conversation!")).toBeTruthy();
   });
+
+  it("renders Back button in CommunityDiscoveryPanel and R icon in NavigationRail", async () => {
+    const { default: CommunityDiscoveryPanel } = await import("./components/chat/CommunityDiscoveryPanel");
+    const { default: NavigationRail } = await import("./components/chat/NavigationRail");
+    const onBack = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <NavigationRail activeSection="community" />
+        <CommunityDiscoveryPanel mode="create" onBack={onBack} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("link", { name: "RAID Home" }).textContent).toBe("R");
+    fireEvent.click(screen.getByRole("button", { name: "Back to communities" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
 });

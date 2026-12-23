@@ -13,7 +13,7 @@ function NavigationRail({
   return (
     <nav className="cm-nav-rail" aria-label="Communication navigation">
       <Link to="/" className="cm-rail-item" title="RAID Home" aria-label="RAID Home">
-        <span className="cm-rail-icon">CM</span>
+        <span className="cm-rail-icon">R</span>
       </Link>
 
       <div className="cm-rail-divider" aria-hidden="true" />

@@ -810,6 +810,7 @@ export default function MessagesPage() {
       {railSection === "community" && !activeCommunity ? (
         <CommunityDiscoveryPanel
           mode={communityPanelMode}
+          onBack={() => setMobileShowChat(false)}
           onCommunityJoinedOrCreated={async (comm) => {
             await loadJoinedCommunities();
             setActiveCommunityId(comm.id);

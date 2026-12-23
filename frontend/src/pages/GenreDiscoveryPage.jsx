@@ -19,11 +19,13 @@ export default function GenreDiscoveryPage() {
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [genresLoading, setGenresLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
+    setGenresLoading(true);
     const fn = mediaType === "tv" ? fetchTvGenres : fetchMovieGenres;
     fn({}, { signal: controller.signal })
       .then((res) => {
@@ -32,13 +34,17 @@ export default function GenreDiscoveryPage() {
           setGenres(list);
           if (!selectedGenreId && list.length > 0) {
             setSelectedGenreId(String(list[0].id));
+          } else if (list.length === 0) {
+            setLoading(false);
           }
+          setGenresLoading(false);
         }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setGenres([]);
           setError(err?.message || "Unable to load genres.");
+          setGenresLoading(false);
           setLoading(false);
         }
       });
@@ -49,7 +55,7 @@ export default function GenreDiscoveryPage() {
     async (pageNum = 1, signal) => {
       if (!selectedGenreId) {
         setItems([]);
-        setLoading(false);
+        if (!genresLoading) setLoading(false);
         return;
       }
       if (pageNum === 1) {
@@ -76,7 +82,7 @@ export default function GenreDiscoveryPage() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [mediaType, selectedGenreId, sortBy]
+    [mediaType, selectedGenreId, sortBy, genresLoading]
   );
 
   useEffect(() => {
@@ -166,7 +172,7 @@ export default function GenreDiscoveryPage() {
 
       <section className="stack-sm">
         <h2 style={{ margin: 0 }}>{activeGenreName}</h2>
-        {loading && items.length === 0 ? (
+        {(loading || genresLoading) && items.length === 0 ? (
           <MovieGridSkeleton count={12} />
         ) : items.length === 0 ? (
           <div className="card empty-state">

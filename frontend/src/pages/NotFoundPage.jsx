@@ -4,9 +4,9 @@ export default function NotFoundPage() {
   return (
     <div className="card">
       <h1>Page Not Found</h1>
-      <p className="muted">The requested route does not exist in Stage 1.</p>
+      <p className="muted">The page you&apos;re looking for doesn&apos;t exist on RAID.</p>
       <Link to="/" className="button">
-        Back to Foundation Status
+        Back to Discover
       </Link>
     </div>
   );

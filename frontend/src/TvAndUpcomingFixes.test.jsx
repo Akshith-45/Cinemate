@@ -137,6 +137,9 @@ describe("TV Series Support & Upcoming Movies Accuracy", () => {
     expect(searchInput.getAttribute("placeholder")).toBe("Search TV shows by title...");
     fireEvent.change(searchInput, { target: { value: "" } });
     expect(await screen.findByText("Trending TV Shows")).toBeTruthy();
+    expect(screen.queryByText("Popular Movies")).toBeNull();
+    expect(screen.queryByText("Now Playing")).toBeNull();
+    expect(screen.queryByText("Upcoming Movies")).toBeNull();
     fireEvent.change(searchInput, { target: { value: "Game of Thrones" } });
 
     const gotTitle = await screen.findByText("Game of Thrones");

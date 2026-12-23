@@ -93,4 +93,16 @@ describe("GenreDiscoveryPage genre & sort filtering", () => {
       );
     });
   });
+
+  it("does not flash empty state while genres are still loading", () => {
+    mocks.fetchMovieGenres.mockReturnValue(new Promise(() => {}));
+    render(
+      <MemoryRouter initialEntries={["/genres"]}>
+        <Routes>
+          <Route path="/genres" element={<GenreDiscoveryPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    expect(screen.queryByText("No titles found for this genre.")).toBeNull();
+  });
 });

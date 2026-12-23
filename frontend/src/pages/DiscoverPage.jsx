@@ -843,68 +843,72 @@ export default function DiscoverPage() {
             }
           />
 
-          {curated.editor_picks.length > 0 && (
-            <MovieSection
-              title="Editor's Picks"
-              movies={curated.editor_picks}
-              loading={false}
-              error=""
-            />
+          {mediaType !== "tv" && (
+            <>
+              {curated.editor_picks.length > 0 && (
+                <MovieSection
+                  title="Editor's Picks"
+                  movies={curated.editor_picks}
+                  loading={false}
+                  error=""
+                />
+              )}
+
+              {curated.talk_of_the_town.length > 0 && (
+                <MovieSection
+                  title="Talk Of The Town"
+                  movies={curated.talk_of_the_town}
+                  loading={false}
+                  error=""
+                />
+              )}
+
+              <MovieSection
+                title="Popular Movies"
+                movies={popular.items}
+                loading={popular.loading}
+                error={popular.error}
+                onRetry={() =>
+                  loadStaticSection(
+                    fetchPopularMovies,
+                    setPopular,
+                    "Failed to load popular movies.",
+                    { forceRefresh: true }
+                  )
+                }
+              />
+
+              <MovieSection
+                title="Now Playing"
+                movies={nowPlaying.items}
+                loading={nowPlaying.loading}
+                error={nowPlaying.error}
+                onRetry={() =>
+                  loadStaticSection(
+                    fetchNowPlayingMovies,
+                    setNowPlaying,
+                    "Failed to load now playing movies.",
+                    { forceRefresh: true }
+                  )
+                }
+              />
+
+              <MovieSection
+                title="Upcoming Movies"
+                movies={upcoming.items}
+                loading={upcoming.loading}
+                error={upcoming.error}
+                onRetry={() =>
+                  loadStaticSection(
+                    fetchUpcomingMovies,
+                    setUpcoming,
+                    "Failed to load upcoming movies.",
+                    { forceRefresh: true }
+                  )
+                }
+              />
+            </>
           )}
-
-          {curated.talk_of_the_town.length > 0 && (
-            <MovieSection
-              title="Talk Of The Town"
-              movies={curated.talk_of_the_town}
-              loading={false}
-              error=""
-            />
-          )}
-
-          <MovieSection
-            title="Popular Movies"
-            movies={popular.items}
-            loading={popular.loading}
-            error={popular.error}
-            onRetry={() =>
-              loadStaticSection(
-                fetchPopularMovies,
-                setPopular,
-                "Failed to load popular movies.",
-                { forceRefresh: true }
-              )
-            }
-          />
-
-          <MovieSection
-            title="Now Playing"
-            movies={nowPlaying.items}
-            loading={nowPlaying.loading}
-            error={nowPlaying.error}
-            onRetry={() =>
-              loadStaticSection(
-                fetchNowPlayingMovies,
-                setNowPlaying,
-                "Failed to load now playing movies.",
-                { forceRefresh: true }
-              )
-            }
-          />
-
-          <MovieSection
-            title="Upcoming Movies"
-            movies={upcoming.items}
-            loading={upcoming.loading}
-            error={upcoming.error}
-            onRetry={() =>
-              loadStaticSection(
-                fetchUpcomingMovies,
-                setUpcoming,
-                "Failed to load upcoming movies.",
-                { forceRefresh: true }
-              )
-            }
-          />
         </>
       )}
     </div>

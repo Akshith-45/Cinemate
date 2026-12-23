@@ -325,4 +325,30 @@ describe("Phase 4.3 Collections & Social Networking", () => {
     expect(screen.queryByRole("button", { name: "Write a Review" })).toBeNull();
     expect(screen.getByText(/Reviews unlock after release/i)).toBeTruthy();
   });
+
+  it("hides Suggested Taste Matches immediately when typing in Friends search and renders RAID 404 page", async () => {
+    const { default: NotFoundPage } = await import("./pages/NotFoundPage");
+    mocks.fetchFriendSuggestions.mockResolvedValue({
+      items: [{ id: "u2", username: "diya_k", display_name: "Diya Kapoor", is_following: false }],
+    });
+    mocks.fetchIncomingFollowRequests.mockResolvedValue({ items: [] });
+    mocks.searchUsers.mockResolvedValue({ items: [], has_next: false });
+
+    render(
+      <MemoryRouter>
+        <FriendsPage />
+        <NotFoundPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Suggested Taste Matches")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search users by username or display name"), {
+      target: { value: "nalla" },
+    });
+    expect(screen.queryByText("Suggested Taste Matches")).toBeNull();
+
+    expect(screen.getByText(/doesn't exist on RAID/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Back to Discover" }).getAttribute("href")).toBe("/");
+    expect(screen.queryByText(/Stage 1/i)).toBeNull();
+  });
 });

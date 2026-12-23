@@ -54,6 +54,8 @@ describe("AssistantPage optimization and UX", () => {
     );
 
     const input = screen.getByLabelText(/Message RAID AI Assistant/i);
+    expect(screen.getByText("What should I watch next based on my RAID history?")).toBeTruthy();
+    expect(screen.queryByText(/CineMate/i)).toBeNull();
     fireEvent.change(input, { target: { value: "First contact sci-fi" } });
     fireEvent.click(screen.getByRole("button", { name: /Ask AI/i }));
 

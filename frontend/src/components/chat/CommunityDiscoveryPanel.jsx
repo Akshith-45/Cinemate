@@ -8,6 +8,7 @@ import {
 
 function CommunityDiscoveryPanel({
   mode = "discover", // discover | create
+  onBack,
   onCommunityJoinedOrCreated,
 }) {
   const [query, setQuery] = useState("");
@@ -103,7 +104,19 @@ function CommunityDiscoveryPanel({
     return (
       <section className="cm-chat-main" aria-label="Create community">
         <header className="cm-chat-header">
-          <h2 className="cm-chat-header-title">Create Movie Community</h2>
+          <div className="cm-chat-header-left">
+            {onBack && (
+              <button
+                type="button"
+                className="button button-secondary cm-btn-compact"
+                onClick={onBack}
+                aria-label="Back to communities"
+              >
+                &larr; Back
+              </button>
+            )}
+            <h2 className="cm-chat-header-title">Create Movie Community</h2>
+          </div>
         </header>
         <div className="cm-messages-scroll">
           <form className="card stack" style={{ maxWidth: 480 }} onSubmit={handleCreate}>
@@ -158,7 +171,19 @@ function CommunityDiscoveryPanel({
   return (
     <section className="cm-chat-main" aria-label="Discover communities">
       <header className="cm-chat-header">
-        <h2 className="cm-chat-header-title">Discover Communities</h2>
+        <div className="cm-chat-header-left">
+          {onBack && (
+            <button
+              type="button"
+              className="button button-secondary cm-btn-compact"
+              onClick={onBack}
+              aria-label="Back to communities"
+            >
+              &larr; Back
+            </button>
+          )}
+          <h2 className="cm-chat-header-title">Discover Communities</h2>
+        </div>
       </header>
       <div className="cm-messages-scroll stack">
         <input

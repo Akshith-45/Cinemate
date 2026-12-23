@@ -9,7 +9,7 @@ const STARTER_PROMPTS = [
   "Suggest 4 mind-bending sci-fi thrillers like Inception or Arrival",
   "I want a feel-good Hindi comedy-drama for tonight",
   "Recommend underrated horror movies with great atmosphere",
-  "What should I watch next based on my CineMate history?",
+  "What should I watch next based on my RAID history?",
 ];
 
 const CHAT_STORAGE_KEY = "cinemate:assistant:history";

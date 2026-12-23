@@ -304,7 +304,7 @@ export default function FriendsPage() {
         </section>
       )}
 
-      {!debouncedQuery && (
+      {!searchInput.trim() && !debouncedQuery && (
         <section className="stack-sm">
           <div className="section-header">
             <div>
