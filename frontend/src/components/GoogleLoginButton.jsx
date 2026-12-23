@@ -183,15 +183,55 @@ export default function GoogleLoginButton({ onSuccess, onError, disabled = false
         },
       });
 
-      container.innerHTML = "";
-      window.google.accounts.id.renderButton(container, {
-        theme: "filled_black",
-        size: "large",
-        text: "continue_with",
-        shape: "rectangular",
-        width: 280,
-      });
+      const computeResponsiveWidth = () => {
+        const available = Math.floor(
+          container.parentElement?.clientWidth || container.clientWidth || 280
+        );
+        return available > 0 ? Math.min(280, Math.max(200, available)) : 280;
+      };
+
+      let lastWidth = computeResponsiveWidth();
+      const renderGisButton = (targetWidth) => {
+        container.innerHTML = "";
+        window.google.accounts.id.renderButton(container, {
+          theme: "filled_black",
+          size: "medium",
+          text: "continue_with",
+          shape: "pill",
+          width: targetWidth,
+        });
+      };
+
+      renderGisButton(lastWidth);
       initializedKeyRef.current = renderKey;
+
+      const handleResize = () => {
+        if (!active || !window.google?.accounts?.id) return;
+        const nextWidth = computeResponsiveWidth();
+        if (nextWidth !== lastWidth) {
+          lastWidth = nextWidth;
+          renderGisButton(nextWidth);
+        }
+      };
+
+      let observer = null;
+      if (typeof ResizeObserver === "function" && container.parentElement) {
+        observer = new ResizeObserver(handleResize);
+        observer.observe(container.parentElement);
+      } else {
+        window.addEventListener("resize", handleResize);
+      }
+
+      return () => {
+        active = false;
+        initializedKeyRef.current = "";
+        if (observer) {
+          observer.disconnect();
+        } else {
+          window.removeEventListener("resize", handleResize);
+        }
+        container.innerHTML = "";
+      };
     } catch (err) {
       setInitError(err.message || "Failed to render Google Sign-In button.");
     }

@@ -96,9 +96,9 @@ describe("GoogleLoginButton", () => {
       expect.any(HTMLElement),
       expect.objectContaining({
         theme: "filled_black",
-        size: "large",
+        size: "medium",
         text: "continue_with",
-        shape: "rectangular",
+        shape: "pill",
       })
     );
 
