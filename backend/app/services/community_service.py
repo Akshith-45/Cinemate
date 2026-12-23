@@ -51,7 +51,7 @@ def _require_community_member(community_id: ObjectId | str, user_id: ObjectId | 
     return comm, member
 
 
-def _serialize_channel(doc: dict[str, Any]) -> dict[str, Any]:
+def _serialize_channel(doc: dict[str, Any], *, cinebot_enabled: bool | None = None) -> dict[str, Any]:
     return {
         "id": str(doc["_id"]),
         "community_id": str(doc["community_id"]),
@@ -59,6 +59,7 @@ def _serialize_channel(doc: dict[str, Any]) -> dict[str, Any]:
         "channel_slug": doc.get("channel_slug") or "general",
         "description": doc.get("channel_description") or "",
         "conversation_type": "channel",
+        "cinebot_enabled": bool(cinebot_enabled if cinebot_enabled is not None else doc.get("cinebot_enabled", True)),
         "last_message_at": doc["last_message_at"].isoformat() if doc.get("last_message_at") else None,
         "created_at": doc["created_at"].isoformat() if doc.get("created_at") else None,
     }
@@ -280,8 +281,10 @@ def update_community(
     updates: dict[str, Any],
 ) -> dict[str, Any]:
     comm, member = _require_community_member(community_id, actor_id)
-    if member.get("role") != "owner":
-        raise AuthorizationError(message="Only the community owner can edit community settings.")
+    if member.get("role") not in {"owner", "moderator"}:
+        raise AuthorizationError(message="Only community owners or moderators can edit community settings.")
+    if member.get("role") != "owner" and any(k in updates for k in ("name", "description", "icon", "visibility")):
+        raise AuthorizationError(message="Only the community owner can edit community profile or visibility.")
 
     set_fields: dict[str, Any] = {"updated_at": utc_now()}
     if "name" in updates:
@@ -298,6 +301,8 @@ def update_community(
         if vis not in VALID_COMMUNITY_VISIBILITIES:
             raise ValidationError(message="Visibility must be 'public' or 'private'.")
         set_fields["visibility"] = vis
+    if "cinebot_enabled" in updates:
+        set_fields["cinebot_enabled"] = bool(updates.get("cinebot_enabled"))
 
     db = mongo.get_db()
     updated = db[COMMUNITIES_COLLECTION].find_one_and_update(
@@ -406,7 +411,7 @@ def list_membership_requests(community_id: ObjectId | str, actor_id: ObjectId | 
             "id": str(r["_id"]),
             "community_id": str(r["community_id"]),
             "user_id": str(r["user_id"]),
-            "user": build_safe_author_summary(authors.get(r["user_id"])),
+            "user": build_safe_author_summary(authors.get(str(r["user_id"]))),
             "request_status": r["request_status"],
             "requested_at": r["requested_at"].isoformat() if r.get("requested_at") else None,
         }
@@ -512,7 +517,7 @@ def list_community_members(community_id: ObjectId | str, user_id: ObjectId | str
         {
             "user_id": str(r["user_id"]),
             "role": r.get("role", "member"),
-            "user": build_safe_author_summary(authors.get(r["user_id"])),
+            "user": build_safe_author_summary(authors.get(str(r["user_id"]))),
             "joined_at": r["joined_at"].isoformat() if r.get("joined_at") else None,
         }
         for r in rows

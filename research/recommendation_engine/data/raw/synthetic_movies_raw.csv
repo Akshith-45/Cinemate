@@ -1,0 +1,125 @@
+movie_id,title,release_year,genres,director,cast,franchise,language,runtime_minutes,popularity,vote_average
+1,  Synthetic Film 1: Drama  ,2002.0,"['Drama', 'Thriller', 'Mystery']",Denis Villeneuve,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",Avengers Universe,hi,91.0,67.84,8.31
+2,  Synthetic Film 2: Action  ,2003.0,"['Action', 'Crime', 'Thriller']",S. S. Rajamouli,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",Baahubali,te,182.0,180.87,5.63
+3,  Synthetic Film 3: Comedy  ,2000.0,"['Comedy', 'Romance', 'Drama']",Greta Gerwig,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",Spider-Verse,ko,163.0,18.79,6.97
+4,  Synthetic Film 4: Animation  ,2008.0,"['Animation', 'Adventure', 'Family']",Bong Joon-ho,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",,ja,117.0,18.05,7.32
+5,  Synthetic Film 5: Horror  ,2007.0,"['  Horror  ', '  Mystery  ', '  Thriller  ']",Ridley Scott,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",,en,179.0,136.25,7.93
+6,  Synthetic Film 6: Science Fiction  ,2009.0,"['Science Fiction', 'Action', 'Adventure']",James Cameron,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",,hi,145.0,196.55,7.67
+7,  Synthetic Film 7: Drama  ,1995.0,"['Drama', 'Thriller', 'Mystery']",Jordan Peele,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",,te,185.0,171.18,8.58
+8,  Synthetic Film 8: Action  ,2016.0,"['Action', 'Crime', 'Thriller']",Christopher Nolan,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",Dune Saga,ko,123.0,230.24,5.85
+9,  Synthetic Film 9: Comedy  ,2016.0,"['Comedy', 'Romance', 'Drama']",Denis Villeneuve,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",Avengers Universe,ja,101.0,34.05,5.59
+10,  Synthetic Film 10: Animation  ,2017.0,"['animation', 'adventure', 'family']",S. S. Rajamouli,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",Baahubali,en,165.0,21.91,6.31
+11,  Synthetic Film 11: Horror  ,2024.0,"['Horror', 'Mystery', 'Thriller']",Greta Gerwig,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",Spider-Verse,hi,156.0,222.28,5.72
+12,  Synthetic Film 12: Science Fiction  ,2000.0,"['Science Fiction', 'Action', 'Adventure']",Bong Joon-ho,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",,te,158.0,155.33,6.43
+13,  Synthetic Film 13: Drama  ,2018.0,"['Drama', 'Thriller', 'Mystery']",Ridley Scott,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",,ko,,172.64,7.62
+14,  Synthetic Film 14: Action  ,1997.0,"['Action', 'Crime', 'Thriller']",James Cameron,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",,ja,172.0,77.98,6.16
+15,  Synthetic Film 15: Comedy  ,2000.0,"['  Comedy  ', '  Romance  ', '  Drama  ']",Jordan Peele,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",,en,117.0,,8.84
+16,  Synthetic Film 16: Animation  ,2019.0,"['Animation', 'Adventure', 'Family']",,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",Dune Saga,hi,123.0,202.18,7.1
+17,  Synthetic Film 17: Horror  ,,"['Horror', 'Mystery', 'Thriller']",Denis Villeneuve,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",Avengers Universe,te,108.0,59.77,6.75
+18,  Synthetic Film 18: Science Fiction  ,2012.0,"['Science Fiction', 'Action', 'Adventure']",S. S. Rajamouli,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",Baahubali,,177.0,159.75,9.13
+19,  Synthetic Film 19: Drama  ,2005.0,"['Drama', 'Thriller', 'Mystery']",Greta Gerwig,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",Spider-Verse,ja,156.0,49.26,14.5
+20,  Synthetic Film 20: Action  ,2028.0,"['action', 'crime', 'thriller']",Bong Joon-ho,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",,en,136.0,222.99,6.33
+21,  Synthetic Film 21: Comedy  ,2009.0,"['Comedy', 'Romance', 'Drama']",Ridley Scott,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",,hi,175.0,187.18,6.56
+22,  Synthetic Film 22: Animation  ,1998.0,"['Animation', 'Adventure', 'Family']",James Cameron,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",,te,117.0,195.55,8.65
+23,  Synthetic Film 23: Horror  ,2020.0,"['Horror', 'Mystery', 'Thriller']",Jordan Peele,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",,ko,122.0,220.2,
+24,  Synthetic Film 24: Science Fiction  ,2015.0,"['Science Fiction', 'Action', 'Adventure']",Christopher Nolan,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",Dune Saga,ja,115.0,102.2,7.95
+25,  Synthetic Film 25: Drama  ,2024.0,"['  Drama  ', '  Thriller  ', '  Mystery  ']",Denis Villeneuve,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",Avengers Universe,en,106.0,68.23,6.31
+26,  Synthetic Film 26: Action  ,2011.0,"['Action', 'Crime', 'Thriller']",S. S. Rajamouli,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",Baahubali,hi,,109.68,8.34
+27,  Synthetic Film 27: Comedy  ,2020.0,"['Comedy', 'Romance', 'Drama']",Greta Gerwig,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",Spider-Verse,te,134.0,239.44,6.12
+28,  Synthetic Film 28: Animation  ,2026.0,"['Animation', 'Adventure', 'Family']",Bong Joon-ho,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",,ko,99.0,208.33,8.37
+29,  Synthetic Film 29: Horror  ,2004.0,"['Horror', 'Mystery', 'Thriller']",Ridley Scott,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",,ja,999.0,167.15,5.87
+30,  Synthetic Film 30: Science Fiction  ,1999.0,"['science fiction', 'action', 'adventure']",James Cameron,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",,en,137.0,,6.8
+31,  Synthetic Film 31: Drama  ,2024.0,"['Drama', 'Thriller', 'Mystery']",Jordan Peele,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",,hi,155.0,138.14,6.26
+32,  Synthetic Film 32: Action  ,1995.0,"['Action', 'Crime', 'Thriller']",,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",Dune Saga,te,175.0,167.43,8.23
+33,  Synthetic Film 33: Comedy  ,2012.0,"['Comedy', 'Romance', 'Drama']",Denis Villeneuve,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",Avengers Universe,ko,170.0,78.92,6.63
+34,  Synthetic Film 34: Animation  ,,"['Animation', 'Adventure', 'Family']",S. S. Rajamouli,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",Baahubali,ja,108.0,229.47,7.11
+35,  Synthetic Film 35: Horror  ,2011.0,"['  Horror  ', '  Mystery  ', '  Thriller  ']",Greta Gerwig,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",Spider-Verse,en,152.0,127.75,8.4
+36,  Synthetic Film 36: Science Fiction  ,2001.0,"['Science Fiction', 'Action', 'Adventure']",Bong Joon-ho,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",,,168.0,157.68,6.45
+37,  Synthetic Film 37: Drama  ,2007.0,"['Drama', 'Thriller', 'Mystery']",Ridley Scott,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",,te,107.0,48.83,6.77
+38,  Synthetic Film 38: Action  ,1995.0,"['Action', 'Crime', 'Thriller']",James Cameron,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",,ko,164.0,16.44,14.5
+39,  Synthetic Film 39: Comedy  ,2018.0,"['Comedy', 'Romance', 'Drama']",Jordan Peele,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",,ja,,201.62,8.89
+40,  Synthetic Film 40: Animation  ,2028.0,"['animation', 'adventure', 'family']",Christopher Nolan,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",Dune Saga,en,127.0,66.92,6.21
+41,  Synthetic Film 41: Horror  ,2000.0,"['Horror', 'Mystery', 'Thriller']",Denis Villeneuve,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",Avengers Universe,hi,98.0,198.05,8.27
+42,  Synthetic Film 42: Science Fiction  ,2003.0,"['Science Fiction', 'Action', 'Adventure']",S. S. Rajamouli,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",Baahubali,te,104.0,227.88,7.97
+43,  Synthetic Film 43: Drama  ,2005.0,"['Drama', 'Thriller', 'Mystery']",Greta Gerwig,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",Spider-Verse,ko,121.0,150.3,7.42
+44,  Synthetic Film 44: Action  ,2008.0,"['Action', 'Crime', 'Thriller']",Bong Joon-ho,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",,ja,157.0,169.29,8.37
+45,  Synthetic Film 45: Comedy  ,2014.0,"['  Comedy  ', '  Romance  ', '  Drama  ']",Ridley Scott,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",,en,139.0,,9.38
+46,  Synthetic Film 46: Animation  ,2018.0,"['Animation', 'Adventure', 'Family']",James Cameron,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",,hi,144.0,114.94,
+47,  Synthetic Film 47: Horror  ,2010.0,"['Horror', 'Mystery', 'Thriller']",Jordan Peele,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",,te,116.0,16.8,5.47
+48,  Synthetic Film 48: Science Fiction  ,2009.0,"['Science Fiction', 'Action', 'Adventure']",,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",Dune Saga,ko,163.0,28.19,6.12
+49,  Synthetic Film 49: Drama  ,1998.0,"['Drama', 'Thriller', 'Mystery']",Denis Villeneuve,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",Avengers Universe,ja,117.0,19.16,5.48
+50,  Synthetic Film 50: Action  ,2016.0,"['action', 'crime', 'thriller']",S. S. Rajamouli,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",Baahubali,en,97.0,75.49,7.36
+51,  Synthetic Film 51: Comedy  ,,"['Comedy', 'Romance', 'Drama']",Greta Gerwig,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",Spider-Verse,hi,150.0,42.17,6.1
+52,  Synthetic Film 52: Animation  ,2025.0,"['Animation', 'Adventure', 'Family']",Bong Joon-ho,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",,te,,119.84,6.22
+53,  Synthetic Film 53: Horror  ,2021.0,"['Horror', 'Mystery', 'Thriller']",Ridley Scott,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",,ko,112.0,162.25,5.6
+54,  Synthetic Film 54: Science Fiction  ,2017.0,"['Science Fiction', 'Action', 'Adventure']",James Cameron,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",,,142.0,208.95,6.93
+55,  Synthetic Film 55: Drama  ,1998.0,"['  Drama  ', '  Thriller  ', '  Mystery  ']",Jordan Peele,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",,en,174.0,159.33,7.94
+56,  Synthetic Film 56: Action  ,1998.0,"['Action', 'Crime', 'Thriller']",Christopher Nolan,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",Dune Saga,hi,139.0,194.54,8.26
+57,  Synthetic Film 57: Comedy  ,2001.0,"['Comedy', 'Romance', 'Drama']",Denis Villeneuve,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",Avengers Universe,te,119.0,134.27,14.5
+58,  Synthetic Film 58: Animation  ,2003.0,"['Animation', 'Adventure', 'Family']",S. S. Rajamouli,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",Baahubali,ko,999.0,117.48,5.97
+59,  Synthetic Film 59: Horror  ,1999.0,"['Horror', 'Mystery', 'Thriller']",Greta Gerwig,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",Spider-Verse,ja,144.0,207.16,8.59
+60,  Synthetic Film 60: Science Fiction  ,2028.0,"['science fiction', 'action', 'adventure']",Bong Joon-ho,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",,en,100.0,,5.41
+61,  Synthetic Film 61: Drama  ,1995.0,"['Drama', 'Thriller', 'Mystery']",Ridley Scott,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",,hi,99.0,205.5,9.09
+62,  Synthetic Film 62: Action  ,2005.0,"['Action', 'Crime', 'Thriller']",James Cameron,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",,te,140.0,60.73,7.24
+63,  Synthetic Film 63: Comedy  ,2020.0,"['Comedy', 'Romance', 'Drama']",Jordan Peele,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",,ko,95.0,12.49,5.89
+64,  Synthetic Film 64: Animation  ,2019.0,"['Animation', 'Adventure', 'Family']",,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",Dune Saga,ja,121.0,191.01,9.09
+65,  Synthetic Film 65: Horror  ,2013.0,"['  Horror  ', '  Mystery  ', '  Thriller  ']",Denis Villeneuve,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",Avengers Universe,en,,230.27,6.98
+66,  Synthetic Film 66: Science Fiction  ,2026.0,"['Science Fiction', 'Action', 'Adventure']",S. S. Rajamouli,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",Baahubali,hi,107.0,61.64,6.0
+67,  Synthetic Film 67: Drama  ,1998.0,"['Drama', 'Thriller', 'Mystery']",Greta Gerwig,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",Spider-Verse,te,162.0,25.9,8.29
+68,  Synthetic Film 68: Action  ,,"['Action', 'Crime', 'Thriller']",Bong Joon-ho,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",,ko,128.0,145.19,5.44
+69,  Synthetic Film 69: Comedy  ,2005.0,"['Comedy', 'Romance', 'Drama']",Ridley Scott,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",,ja,95.0,30.27,
+70,  Synthetic Film 70: Animation  ,2006.0,"['animation', 'adventure', 'family']",James Cameron,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",,en,96.0,165.95,7.7
+71,  Synthetic Film 71: Horror  ,2010.0,"['Horror', 'Mystery', 'Thriller']",Jordan Peele,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",,hi,139.0,214.99,5.7
+72,  Synthetic Film 72: Science Fiction  ,2010.0,"['Science Fiction', 'Action', 'Adventure']",Christopher Nolan,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",Dune Saga,,162.0,153.22,7.7
+73,  Synthetic Film 73: Drama  ,2021.0,"['Drama', 'Thriller', 'Mystery']",Denis Villeneuve,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",Avengers Universe,ko,172.0,131.19,7.65
+74,  Synthetic Film 74: Action  ,2011.0,"['Action', 'Crime', 'Thriller']",S. S. Rajamouli,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",Baahubali,ja,114.0,83.63,8.01
+75,  Synthetic Film 75: Comedy  ,2011.0,"['  Comedy  ', '  Romance  ', '  Drama  ']",Greta Gerwig,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",Spider-Verse,en,138.0,,5.75
+76,  Synthetic Film 76: Animation  ,2014.0,"['Animation', 'Adventure', 'Family']",Bong Joon-ho,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",,hi,146.0,183.43,14.5
+77,  Synthetic Film 77: Horror  ,1999.0,"['Horror', 'Mystery', 'Thriller']",Ridley Scott,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",,te,89.0,239.65,7.12
+78,  Synthetic Film 78: Science Fiction  ,2001.0,"['Science Fiction', 'Action', 'Adventure']",James Cameron,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",,ko,,60.6,5.51
+79,  Synthetic Film 79: Drama  ,2011.0,"['Drama', 'Thriller', 'Mystery']",Jordan Peele,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",,ja,104.0,212.84,9.12
+80,  Synthetic Film 80: Action  ,2028.0,"['action', 'crime', 'thriller']",,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",Dune Saga,en,119.0,47.97,6.75
+81,  Synthetic Film 81: Comedy  ,2014.0,"['Comedy', 'Romance', 'Drama']",Denis Villeneuve,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",Avengers Universe,hi,166.0,196.02,9.33
+82,  Synthetic Film 82: Animation  ,1995.0,"['Animation', 'Adventure', 'Family']",S. S. Rajamouli,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",Baahubali,te,173.0,80.26,8.63
+83,  Synthetic Film 83: Horror  ,2001.0,"['Horror', 'Mystery', 'Thriller']",Greta Gerwig,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",Spider-Verse,ko,105.0,214.85,6.31
+84,  Synthetic Film 84: Science Fiction  ,2004.0,"['Science Fiction', 'Action', 'Adventure']",Bong Joon-ho,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",,ja,122.0,60.02,6.38
+85,  Synthetic Film 85: Drama  ,,"['  Drama  ', '  Thriller  ', '  Mystery  ']",Ridley Scott,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",,en,131.0,156.61,6.06
+86,  Synthetic Film 86: Action  ,2011.0,"['Action', 'Crime', 'Thriller']",James Cameron,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",,hi,152.0,218.42,7.25
+87,  Synthetic Film 87: Comedy  ,1998.0,"['Comedy', 'Romance', 'Drama']",Jordan Peele,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",,te,999.0,201.09,7.86
+88,  Synthetic Film 88: Animation  ,1997.0,"['Animation', 'Adventure', 'Family']",Christopher Nolan,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",Dune Saga,ko,88.0,41.83,6.6
+89,  Synthetic Film 89: Horror  ,2011.0,"['Horror', 'Mystery', 'Thriller']",Denis Villeneuve,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",Avengers Universe,ja,108.0,137.78,8.31
+90,  Synthetic Film 90: Science Fiction  ,2022.0,"['science fiction', 'action', 'adventure']",S. S. Rajamouli,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",Baahubali,,159.0,,5.24
+91,  Synthetic Film 91: Drama  ,1999.0,"['Drama', 'Thriller', 'Mystery']",Greta Gerwig,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",Spider-Verse,hi,,169.55,9.17
+92,  Synthetic Film 92: Action  ,2004.0,"['Action', 'Crime', 'Thriller']",Bong Joon-ho,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",,te,157.0,96.18,
+93,  Synthetic Film 93: Comedy  ,2004.0,"['Comedy', 'Romance', 'Drama']",Ridley Scott,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",,ko,143.0,82.28,5.74
+94,  Synthetic Film 94: Animation  ,1997.0,"['Animation', 'Adventure', 'Family']",James Cameron,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",,ja,133.0,68.89,6.08
+95,  Synthetic Film 95: Horror  ,2001.0,"['  Horror  ', '  Mystery  ', '  Thriller  ']",Jordan Peele,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",,en,133.0,213.58,14.5
+96,  Synthetic Film 96: Science Fiction  ,2021.0,"['Science Fiction', 'Action', 'Adventure']",,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",Dune Saga,hi,167.0,223.07,8.35
+97,  Synthetic Film 97: Drama  ,2010.0,"['Drama', 'Thriller', 'Mystery']",Denis Villeneuve,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",Avengers Universe,te,108.0,196.86,9.3
+98,  Synthetic Film 98: Action  ,2021.0,"['Action', 'Crime', 'Thriller']",S. S. Rajamouli,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",Baahubali,ko,91.0,222.78,5.95
+99,  Synthetic Film 99: Comedy  ,2021.0,"['Comedy', 'Romance', 'Drama']",Greta Gerwig,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",Spider-Verse,ja,173.0,196.85,8.83
+100,  Synthetic Film 100: Animation  ,2028.0,"['animation', 'adventure', 'family']",Bong Joon-ho,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",,en,122.0,171.89,5.87
+101,  Synthetic Film 101: Horror  ,2019.0,"['Horror', 'Mystery', 'Thriller']",Ridley Scott,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",,hi,92.0,62.71,8.81
+102,  Synthetic Film 102: Science Fiction  ,,"['Science Fiction', 'Action', 'Adventure']",James Cameron,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",,te,146.0,199.08,6.67
+103,  Synthetic Film 103: Drama  ,2009.0,"['Drama', 'Thriller', 'Mystery']",Jordan Peele,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",,ko,116.0,56.03,5.3
+104,  Synthetic Film 104: Action  ,2016.0,"['Action', 'Crime', 'Thriller']",Christopher Nolan,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",Dune Saga,ja,,27.83,6.37
+105,  Synthetic Film 105: Comedy  ,2012.0,"['  Comedy  ', '  Romance  ', '  Drama  ']",Denis Villeneuve,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",Avengers Universe,en,132.0,,7.89
+106,  Synthetic Film 106: Animation  ,2020.0,"['Animation', 'Adventure', 'Family']",S. S. Rajamouli,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",Baahubali,hi,174.0,134.26,9.32
+107,  Synthetic Film 107: Horror  ,1996.0,"['Horror', 'Mystery', 'Thriller']",Greta Gerwig,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",Spider-Verse,te,102.0,71.56,8.88
+108,  Synthetic Film 108: Science Fiction  ,2011.0,"['Science Fiction', 'Action', 'Adventure']",Bong Joon-ho,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",,,92.0,111.08,5.66
+109,  Synthetic Film 109: Drama  ,2015.0,"['Drama', 'Thriller', 'Mystery']",Ridley Scott,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",,ja,143.0,128.6,7.75
+110,  Synthetic Film 110: Action  ,2019.0,"['action', 'crime', 'thriller']",James Cameron,"['Timothee Chalamet', 'Florence Pugh', 'Prabhas']",,en,161.0,22.12,6.0
+111,  Synthetic Film 111: Comedy  ,2022.0,"['Comedy', 'Romance', 'Drama']",Jordan Peele,"['Florence Pugh', 'Prabhas', 'Rebecca Ferguson']",,hi,88.0,195.88,7.38
+112,  Synthetic Film 112: Animation  ,2007.0,"['Animation', 'Adventure', 'Family']",,"['Prabhas', 'Rebecca Ferguson', 'Robert Downey Jr.']",Dune Saga,te,134.0,228.34,7.01
+113,  Synthetic Film 113: Horror  ,2016.0,"['Horror', 'Mystery', 'Thriller']",Denis Villeneuve,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",Avengers Universe,ko,167.0,205.35,6.52
+114,  Synthetic Film 114: Science Fiction  ,2014.0,"['Science Fiction', 'Action', 'Adventure']",S. S. Rajamouli,"['Robert Downey Jr.', 'Song Kang-ho', 'Margot Robbie']",Baahubali,ja,152.0,105.11,14.5
+115,  Synthetic Film 115: Drama  ,2020.0,"['  Drama  ', '  Thriller  ', '  Mystery  ']",Greta Gerwig,"['Song Kang-ho', 'Margot Robbie', 'Ryan Gosling']",Spider-Verse,en,177.0,41.02,
+116,  Synthetic Film 116: Action  ,2021.0,"['Action', 'Crime', 'Thriller']",Bong Joon-ho,"['Margot Robbie', 'Ryan Gosling', 'Daniel Kaluuya']",,hi,999.0,166.43,9.15
+117,  Synthetic Film 117: Comedy  ,2006.0,"['Comedy', 'Romance', 'Drama']",Ridley Scott,"['Ryan Gosling', 'Daniel Kaluuya', 'Scarlett Johansson']",,te,,80.62,7.79
+118,  Synthetic Film 118: Animation  ,1995.0,"['Animation', 'Adventure', 'Family']",James Cameron,"['Daniel Kaluuya', 'Scarlett Johansson', 'Cillian Murphy']",,ko,126.0,110.01,6.41
+119,  Synthetic Film 119: Horror  ,,"['Horror', 'Mystery', 'Thriller']",Jordan Peele,"['Scarlett Johansson', 'Cillian Murphy', 'Zendaya']",,ja,162.0,85.47,7.75
+120,  Synthetic Film 120: Science Fiction  ,2028.0,"['science fiction', 'action', 'adventure']",Christopher Nolan,"['Cillian Murphy', 'Zendaya', 'Timothee Chalamet']",Dune Saga,en,144.0,,7.06
+1,  Synthetic Film 1: Drama  ,2002.0,"['Drama', 'Thriller', 'Mystery']",Denis Villeneuve,"['Zendaya', 'Timothee Chalamet', 'Florence Pugh']",Avengers Universe,hi,91.0,67.84,8.31
+5,  Synthetic Film 5: Horror  ,2007.0,"['  Horror  ', '  Mystery  ', '  Thriller  ']",Ridley Scott,"['Rebecca Ferguson', 'Robert Downey Jr.', 'Song Kang-ho']",,en,179.0,136.25,7.93
+invalid-id,,,,,,,,,,
+-5,Bad Negative ID,,,,,,,,,

@@ -339,15 +339,17 @@ describe("Stage 2 Direct Messaging UI & Interactions", () => {
       expect(mocks.createOrGetDirectConversation).toHaveBeenCalledWith("u3");
     });
 
-    // Create group conversation
+    // Switch to Groups tab and create group conversation
+    fireEvent.click(screen.getByRole("button", { name: "Groups" }));
     fireEvent.click(screen.getByRole("button", { name: "+ New Group" }));
     fireEvent.change(screen.getByLabelText("Group name"), { target: { value: "Nolan Fans" } });
-    fireEvent.click(screen.getByLabelText("Sam"));
+    fireEvent.click(await screen.findByLabelText("Sam"));
     fireEvent.click(screen.getByRole("button", { name: "Create Group" }));
 
     await waitFor(() => {
       expect(mocks.createGroupConversation).toHaveBeenCalledWith({
         groupName: "Nolan Fans",
+        groupIcon: null,
         participantIds: ["u2"],
       });
     });

@@ -1,40 +1,51 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  acceptMessageRequest,
   addGroupMembers,
   buildChatEventsUrl,
   createChatPoll,
   createGroupConversation,
   createOrGetDirectConversation,
+  declineMessageRequest,
   deleteChatMessage,
   editChatMessage,
   fetchConversationMessages,
   fetchConversations,
+  fetchMessageRequests,
+  invokeCineBot,
   markConversationRead,
   removeGroupMember,
   sendChatMessage,
   sendTypingIndicator,
   toggleMessageReaction,
+  updateGroupConversation,
+  updateGroupMemberRole,
   voteChatPoll,
 } from "../api/chatApi";
 import {
   fetchCommunityDetails,
   fetchJoinedCommunities,
 } from "../api/communityApi";
+import CommunitiesHubSidebar from "../components/chat/CommunitiesHubSidebar";
 import CommunityDiscoveryPanel from "../components/chat/CommunityDiscoveryPanel";
 import CommunitySidebar from "../components/chat/CommunitySidebar";
 import ConversationView from "../components/chat/ConversationView";
 import DirectMessagesSidebar from "../components/chat/DirectMessagesSidebar";
+import GroupsSidebar from "../components/chat/GroupsSidebar";
 import NavigationRail from "../components/chat/NavigationRail";
 import { useAuth } from "../context/AuthContext";
+import { formatMessagePreview } from "../utils/chatPreview";
 
 export default function MessagesPage() {
   const { user } = useAuth();
   const { conversationId: routeConversationId } = useParams();
   const navigate = useNavigate();
 
-  const [railSection, setRailSection] = useState("dm");
+  const [railSection, setRailSection] = useState("dm"); // dm | groups | community
+  const [communityPanelMode, setCommunityPanelMode] = useState("discover"); // discover | create
   const [conversations, setConversations] = useState([]);
+  const [messageRequests, setMessageRequests] = useState({ incoming: [], outgoing: [] });
   const [joinedCommunities, setJoinedCommunities] = useState([]);
   const [activeCommunityId, setActiveCommunityId] = useState("");
   const [loadingConvs, setLoadingConvs] = useState(true);
@@ -57,11 +68,11 @@ export default function MessagesPage() {
   const currentUserId = user?.id || "";
 
   useEffect(() => {
-    if (routeConversationId && routeConversationId !== activeId) {
+    if (routeConversationId) {
       setActiveId(routeConversationId);
       setMobileShowChat(true);
     }
-  }, [routeConversationId, activeId]);
+  }, [routeConversationId]);
 
   const loadConversations = useCallback(async () => {
     setLoadingConvs(true);
@@ -70,7 +81,12 @@ export default function MessagesPage() {
       const res = await fetchConversations({ page: 1, limit: 30 });
       const items = res?.items || [];
       setConversations(items);
-      if (!activeIdRef.current && items.length > 0 && !routeConversationId) {
+      if (routeConversationId) {
+        const matched = items.find((c) => String(c.id) === String(routeConversationId));
+        if (matched?.conversation_type === "group") {
+          setRailSection("groups");
+        }
+      } else if (!activeIdRef.current && items.length > 0) {
         setActiveId(items[0].id);
       }
     } catch (err) {
@@ -91,10 +107,25 @@ export default function MessagesPage() {
     }
   }, []);
 
+  const loadMessageRequests = useCallback(async () => {
+    try {
+      const res = await fetchMessageRequests?.();
+      if (res) {
+        setMessageRequests({
+          incoming: res.incoming || [],
+          outgoing: res.outgoing || [],
+        });
+      }
+    } catch {
+      // Ignore transient request fetch errors
+    }
+  }, []);
+
   useEffect(() => {
     loadConversations();
+    loadMessageRequests();
     loadJoinedCommunities();
-  }, [loadConversations, loadJoinedCommunities]);
+  }, [loadConversations, loadMessageRequests, loadJoinedCommunities]);
 
   const activeCommunity = useMemo(
     () => joinedCommunities.find((c) => String(c.id) === String(activeCommunityId)) || null,
@@ -197,7 +228,7 @@ export default function MessagesPage() {
               last_message: {
                 message_id: msg.id,
                 sender_id: msg.sender_id,
-                preview: msg.content || "Attachment",
+                preview: formatMessagePreview(msg),
                 message_type: msg.message_type,
                 created_at: msg.created_at,
               },
@@ -241,6 +272,20 @@ export default function MessagesPage() {
               : m
           ),
         }));
+      } else if (rawType === "conversation.request_updated" && payload.conversation) {
+        const updatedConv = payload.conversation;
+        setConversations((prev) => {
+          const exists = prev.some((c) => String(c.id) === String(updatedConv.id));
+          return exists
+            ? prev.map((c) => (String(c.id) === String(updatedConv.id) ? updatedConv : c))
+            : [updatedConv, ...prev];
+        });
+        loadMessageRequests();
+      } else if (rawType === "conversation.updated" && payload.conversation) {
+        const updatedConv = payload.conversation;
+        setConversations((prev) =>
+          prev.map((c) => (String(c.id) === String(updatedConv.id) ? updatedConv : c))
+        );
       } else if (rawType === "typing.start" || rawType === "typing.stop") {
         const actorId = String(payload.user_id || "");
         if (!actorId || actorId === String(currentUserId)) return;
@@ -282,6 +327,8 @@ export default function MessagesPage() {
         "message.deleted",
         "message.reaction",
         "poll.updated",
+        "conversation.request_updated",
+        "conversation.updated",
         "typing.start",
         "typing.stop",
       ]) {
@@ -327,20 +374,51 @@ export default function MessagesPage() {
         const exists = prev.some((c) => String(c.id) === String(conv.id));
         return exists ? prev.map((c) => (String(c.id) === String(conv.id) ? conv : c)) : [conv, ...prev];
       });
+      loadMessageRequests();
+      handleSelectConversation(conv.id);
+    },
+    [handleSelectConversation, loadMessageRequests]
+  );
+
+  const handleCreateGroup = useCallback(
+    async ({ groupName, groupIcon = null, participantIds }) => {
+      const res = await createGroupConversation({ groupName, groupIcon, participantIds });
+      const conv = res?.conversation;
+      if (!conv) return;
+      setConversations((prev) => [conv, ...prev]);
+      setRailSection("groups");
       handleSelectConversation(conv.id);
     },
     [handleSelectConversation]
   );
 
-  const handleCreateGroup = useCallback(
-    async ({ groupName, participantIds }) => {
-      const res = await createGroupConversation({ groupName, participantIds });
+  const handleAcceptRequest = useCallback(
+    async (convId) => {
+      const res = await acceptMessageRequest(convId);
       const conv = res?.conversation;
-      if (!conv) return;
-      setConversations((prev) => [conv, ...prev]);
-      handleSelectConversation(conv.id);
+      if (conv) {
+        setConversations((prev) => {
+          const exists = prev.some((c) => String(c.id) === String(conv.id));
+          return exists ? prev.map((c) => (String(c.id) === String(conv.id) ? conv : c)) : [conv, ...prev];
+        });
+      }
+      loadMessageRequests();
     },
-    [handleSelectConversation]
+    [loadMessageRequests]
+  );
+
+  const handleDeclineRequest = useCallback(
+    async (convId) => {
+      const res = await declineMessageRequest(convId);
+      const conv = res?.conversation;
+      if (conv) {
+        setConversations((prev) =>
+          prev.map((c) => (String(c.id) === String(conv.id) ? conv : c))
+        );
+      }
+      loadMessageRequests();
+    },
+    [loadMessageRequests]
   );
 
   const handleLoadOlder = useCallback(async () => {
@@ -404,7 +482,7 @@ export default function MessagesPage() {
                     last_message: {
                       message_id: saved.id,
                       sender_id: saved.sender_id,
-                      preview: saved.content || "Attachment",
+                      preview: formatMessagePreview(saved),
                       message_type: saved.message_type,
                       created_at: saved.created_at,
                     },
@@ -550,8 +628,56 @@ export default function MessagesPage() {
     [activeId, currentUserId, loadConversations, navigate]
   );
 
-  const totalUnread = useMemo(
-    () => conversations.reduce((sum, c) => sum + Number(c.unread_count || 0), 0),
+  const handleUpdateGroup = useCallback(
+    async (updates) => {
+      if (!activeId) return;
+      const res = await updateGroupConversation(activeId, updates);
+      if (res?.conversation) {
+        setConversations((prev) =>
+          prev.map((c) => (String(c.id) === String(activeId) ? res.conversation : c))
+        );
+      }
+    },
+    [activeId]
+  );
+
+  const handleUpdateGroupMemberRole = useCallback(
+    async (targetUserId, role) => {
+      if (!activeId) return;
+      await updateGroupMemberRole(activeId, targetUserId, role);
+      loadConversations();
+    },
+    [activeId, loadConversations]
+  );
+
+  const handleInvokeCineBot = useCallback(
+    async ({ command, arg = "", optionIndex = null }) => {
+      if (!activeId) return;
+      const res = await invokeCineBot(activeId, { command, arg, optionIndex });
+      const botMsg = res?.message;
+      if (botMsg) {
+        setMessagesByConv((prev) => {
+          const list = prev[activeId] || [];
+          if (list.some((m) => String(m.id) === String(botMsg.id))) return prev;
+          return { ...prev, [activeId]: [...list, botMsg] };
+        });
+      }
+    },
+    [activeId]
+  );
+
+  const dmUnread = useMemo(
+    () =>
+      conversations
+        .filter((c) => c.conversation_type === "direct")
+        .reduce((sum, c) => sum + Number(c.unread_count || 0), 0),
+    [conversations]
+  );
+  const groupUnread = useMemo(
+    () =>
+      conversations
+        .filter((c) => c.conversation_type === "group")
+        .reduce((sum, c) => sum + Number(c.unread_count || 0), 0),
     [conversations]
   );
 
@@ -566,39 +692,54 @@ export default function MessagesPage() {
     <div className={`cm-chat-shell ${mobileShowChat ? "is-mobile-chat" : "is-mobile-list"}`}>
       <NavigationRail
         activeSection={railSection}
-        joinedCommunities={joinedCommunities}
-        activeCommunityId={activeCommunityId}
-        onSelectCommunity={(commId) => {
-          setRailSection("community");
-          setActiveCommunityId(commId);
-          setMobileShowChat(false);
-          const comm = joinedCommunities.find((c) => String(c.id) === String(commId));
-          const firstCh = comm?.channels?.[0];
-          if (firstCh) {
-            setActiveId(firstCh.id);
-          }
-        }}
+        dmUnread={dmUnread}
+        groupUnread={groupUnread}
+        pendingRequestsCount={(messageRequests?.incoming || []).length}
         onSelectSection={(sec) => {
           setRailSection(sec);
           setMobileShowChat(false);
-          if (sec === "community" && !activeCommunityId && joinedCommunities.length > 0) {
-            const first = joinedCommunities[0];
-            setActiveCommunityId(first.id);
-            if (first.channels?.[0]) setActiveId(first.channels[0].id);
+          if (sec === "dm") {
+            const firstDm = conversations.find(
+              (c) =>
+                c.conversation_type === "direct" &&
+                (!c.request_status || c.request_status === "accepted")
+            );
+            if (firstDm) setActiveId(firstDm.id);
+          } else if (sec === "groups") {
+            const firstGrp = conversations.find((c) => c.conversation_type === "group");
+            if (firstGrp) setActiveId(firstGrp.id);
+          } else if (sec === "community") {
+            if (!activeCommunityId && joinedCommunities.length > 0) {
+              const first = joinedCommunities[0];
+              setActiveCommunityId(first.id);
+              if (first.channels?.[0]) setActiveId(first.channels[0].id);
+            }
           }
         }}
-        totalUnread={totalUnread}
       />
 
       {railSection === "dm" ? (
         <DirectMessagesSidebar
           currentUserId={currentUserId}
           conversations={conversations}
+          messageRequests={messageRequests}
           activeConversationId={activeId}
           loading={loadingConvs}
           error={convsError}
           onSelectConversation={handleSelectConversation}
           onStartDirectConversation={handleStartDirect}
+          onAcceptRequest={handleAcceptRequest}
+          onDeclineRequest={handleDeclineRequest}
+          onRetryLoad={loadConversations}
+        />
+      ) : railSection === "groups" ? (
+        <GroupsSidebar
+          currentUserId={currentUserId}
+          conversations={conversations}
+          activeConversationId={activeId}
+          loading={loadingConvs}
+          error={convsError}
+          onSelectConversation={handleSelectConversation}
           onCreateGroupConversation={handleCreateGroup}
           onRetryLoad={loadConversations}
         />
@@ -607,9 +748,14 @@ export default function MessagesPage() {
           community={activeCommunity}
           currentUserId={currentUserId}
           activeChannelId={activeId}
+          onBackToCommunities={() => {
+            setActiveCommunityId("");
+            setMobileShowChat(false);
+          }}
           onSelectChannel={(ch) => {
             setActiveId(ch.id);
             setMobileShowChat(true);
+            navigate(`/messages/${ch.id}`, { replace: true });
           }}
           onCommunityUpdated={async (commId, preferredChannelId = null) => {
             const updatedList = await loadJoinedCommunities();
@@ -626,7 +772,7 @@ export default function MessagesPage() {
                 }
               }
             } catch {
-              if (!updatedList.length) setRailSection("dm");
+              if (!updatedList.length) setActiveCommunityId("");
             }
           }}
           onCommunityLeftOrDeleted={async () => {
@@ -637,45 +783,33 @@ export default function MessagesPage() {
             } else {
               setActiveCommunityId("");
               setActiveId("");
-              setRailSection("dm");
             }
           }}
         />
       ) : (
-        <aside className="cm-chat-sidebar" aria-label="Communities directory">
-          <div className="cm-sidebar-header">
-            <h2>Communities</h2>
-          </div>
-          <div className="cm-sidebar-scroll" style={{ padding: "0.75rem" }}>
-            <div className="stack-xs">
-              <button
-                type="button"
-                className={`cm-conv-item ${railSection === "discover-communities" ? "is-active" : ""}`}
-                onClick={() => {
-                  setRailSection("discover-communities");
-                  setMobileShowChat(true);
-                }}
-              >
-                <strong className="cm-conv-name">Discover Public Communities</strong>
-              </button>
-              <button
-                type="button"
-                className={`cm-conv-item ${railSection === "create-community" ? "is-active" : ""}`}
-                onClick={() => {
-                  setRailSection("create-community");
-                  setMobileShowChat(true);
-                }}
-              >
-                <strong className="cm-conv-name">+ Create Community</strong>
-              </button>
-            </div>
-          </div>
-        </aside>
+        <CommunitiesHubSidebar
+          joinedCommunities={joinedCommunities}
+          activeCommunityId={activeCommunityId}
+          communityTab={communityPanelMode}
+          onSelectCommunityTab={(tab) => {
+            setCommunityPanelMode(tab);
+            setActiveCommunityId("");
+            setMobileShowChat(true);
+          }}
+          onSelectCommunity={(commId) => {
+            setActiveCommunityId(commId);
+            const comm = joinedCommunities.find((c) => String(c.id) === String(commId));
+            if (comm?.channels?.[0]) {
+              setActiveId(comm.channels[0].id);
+              setMobileShowChat(true);
+            }
+          }}
+        />
       )}
 
-      {railSection === "discover-communities" || railSection === "create-community" ? (
+      {railSection === "community" && !activeCommunity ? (
         <CommunityDiscoveryPanel
-          mode={railSection === "create-community" ? "create" : "discover"}
+          mode={communityPanelMode}
           onCommunityJoinedOrCreated={async (comm) => {
             await loadJoinedCommunities();
             setActiveCommunityId(comm.id);
@@ -719,6 +853,11 @@ export default function MessagesPage() {
           }}
           onAddGroupMembers={handleAddGroupMembers}
           onRemoveGroupMember={handleRemoveGroupMember}
+          onUpdateGroup={handleUpdateGroup}
+          onUpdateGroupMemberRole={handleUpdateGroupMemberRole}
+          onAcceptRequest={handleAcceptRequest}
+          onDeclineRequest={handleDeclineRequest}
+          onInvokeCineBot={handleInvokeCineBot}
           onCreatePoll={handleCreatePoll}
           onVotePoll={handleVotePoll}
         />

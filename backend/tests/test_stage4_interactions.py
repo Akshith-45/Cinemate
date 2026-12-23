@@ -15,6 +15,7 @@ def test_stage4_polls_creation_voting_duplicate_prevention_and_closing_time(db_a
     # Polls are disallowed in 1:1 direct DMs
     dm = c1.post("/api/chat/conversations/direct", json={"target_user_id": u2["id"]}, headers=h1)
     dm_id = dm.get_json()["data"]["conversation"]["id"]
+    assert c2.post(f"/api/chat/conversations/{dm_id}/request/accept", headers=h2).status_code == 200
     assert (
         c1.post(
             f"/api/chat/conversations/{dm_id}/polls",
@@ -134,6 +135,7 @@ def test_stage4_gif_proxy_retired_giphy_persistence_and_legacy_tenor_compat(db_a
 
     dm = c1.post("/api/chat/conversations/direct", json={"target_user_id": u2["id"]}, headers=h1)
     dm_id = dm.get_json()["data"]["conversation"]["id"]
+    assert c2.post(f"/api/chat/conversations/{dm_id}/request/accept", headers=h2).status_code == 200
 
     # Send GIPHY attachment -> persists provider_id & metadata only (no CDN URL stored)
     sent = c1.post(

@@ -46,6 +46,11 @@ function ConversationView({
   onTypingChange,
   onAddGroupMembers,
   onRemoveGroupMember,
+  onUpdateGroup,
+  onUpdateGroupMemberRole,
+  onAcceptRequest,
+  onDeclineRequest,
+  onInvokeCineBot,
   onCreatePoll,
   onVotePoll,
 }) {
@@ -73,6 +78,10 @@ function ConversationView({
   const [replyTo, setReplyTo] = useState(null);
   const [editingMsg, setEditingMsg] = useState(null);
   const [showMembers, setShowMembers] = useState(false);
+  const [editGroupName, setEditGroupName] = useState("");
+  const [editGroupIcon, setEditGroupIcon] = useState("");
+  const [editCinebotEnabled, setEditCinebotEnabled] = useState(true);
+  const [savingGroup, setSavingGroup] = useState(false);
   const [memberQuery, setMemberQuery] = useState("");
   const [memberResults, setMemberResults] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -263,6 +272,12 @@ function ConversationView({
     };
   }, [memberQuery, showMembers, conversation?.participant_ids]);
 
+  useEffect(() => {
+    setEditGroupName(conversation?.group_name || "");
+    setEditGroupIcon(conversation?.group_icon || "");
+    setEditCinebotEnabled(conversation?.cinebot_enabled !== false);
+  }, [conversation?.id, conversation?.group_name, conversation?.group_icon, conversation?.cinebot_enabled]);
+
   if (!conversation) {
     return (
       <section className="cm-chat-main cm-chat-empty-state" aria-label="Conversation view">
@@ -282,6 +297,20 @@ function ConversationView({
     conversation.conversation_type === "group" || conversation.conversation_type === "channel";
   const canManageGroup =
     conversation.conversation_type === "group" && ["owner", "admin"].includes(conversation.my_role);
+  const isGroupOwner =
+    conversation.conversation_type === "group" &&
+    (conversation.my_role === "owner" || String(conversation.creator_id) === String(currentUserId));
+  const isDirectPending =
+    conversation.conversation_type === "direct" && conversation.request_status === "pending";
+  const isDirectDeclined =
+    conversation.conversation_type === "direct" && conversation.request_status === "declined";
+  const isDirectRecipient =
+    conversation.conversation_type === "direct" &&
+    String(conversation.recipient_id) === String(currentUserId);
+  const isComposerLocked = isDirectPending || isDirectDeclined;
+  const isCinebotAvailable =
+    (conversation.conversation_type === "group" || conversation.conversation_type === "channel") &&
+    conversation.cinebot_enabled !== false;
 
   function handleInputChange(e) {
     const val = e.target.value;
@@ -437,32 +466,95 @@ function ConversationView({
             className="button button-secondary cm-btn-compact"
             onClick={() => setShowMembers((v) => !v)}
           >
-            {showMembers ? "Hide Members" : "Members"}
+            {showMembers ? "Hide Group Info" : "Group Info"}
           </button>
         )}
       </header>
 
       {showMembers && conversation.conversation_type === "group" && (
-        <div className="cm-group-members-panel">
+        <div className="cm-group-members-panel stack-sm">
+          {canManageGroup && (
+            <form
+              className="cm-attach-link-row"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editGroupName.trim() || savingGroup) return;
+                setSavingGroup(true);
+                try {
+                  await onUpdateGroup?.({
+                    group_name: editGroupName.trim(),
+                    group_icon: editGroupIcon.trim(),
+                    cinebot_enabled: editCinebotEnabled,
+                  });
+                } finally {
+                  setSavingGroup(false);
+                }
+              }}
+            >
+              <input
+                type="text"
+                value={editGroupName}
+                onChange={(e) => setEditGroupName(e.target.value)}
+                placeholder="Group name"
+                aria-label="Edit group name"
+                maxLength={80}
+              />
+              <input
+                type="url"
+                value={editGroupIcon}
+                onChange={(e) => setEditGroupIcon(e.target.value)}
+                placeholder="Group image URL"
+                aria-label="Edit group image URL"
+                maxLength={300}
+              />
+              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", fontSize: "0.78rem" }}>
+                <input
+                  type="checkbox"
+                  checked={editCinebotEnabled}
+                  onChange={(e) => setEditCinebotEnabled(e.target.checked)}
+                />
+                CineBot
+              </label>
+              <button type="submit" className="button cm-btn-compact" disabled={savingGroup}>
+                {savingGroup ? "Saving..." : "Save"}
+              </button>
+            </form>
+          )}
+
           <div className="cm-group-members-list">
-            {(conversation.participants || []).map((p) => (
-              <div key={p.id} className="cm-group-member-row">
-                <span>
-                  {p.display_name || p.username}
-                  {String(p.id) === String(conversation.creator_id) ? " (Owner)" : ""}
-                </span>
-                {(canManageGroup && String(p.id) !== String(currentUserId)) ||
-                String(p.id) === String(currentUserId) ? (
-                  <button
-                    type="button"
-                    className="cm-msg-action-btn is-danger"
-                    onClick={() => onRemoveGroupMember?.(p.id)}
-                  >
-                    {String(p.id) === String(currentUserId) ? "Leave Group" : "Remove"}
-                  </button>
-                ) : null}
-              </div>
-            ))}
+            {(conversation.participants || []).map((p) => {
+              const isCreator = String(p.id) === String(conversation.creator_id);
+              const isSelf = String(p.id) === String(currentUserId);
+              return (
+                <div key={p.id} className="cm-group-member-row">
+                  <span>
+                    {p.display_name || p.username}
+                    {isCreator ? " (Owner)" : ""}
+                  </span>
+                  <div className="row-actions">
+                    {isGroupOwner && !isCreator && !isSelf && onUpdateGroupMemberRole && (
+                      <button
+                        type="button"
+                        className="cm-msg-action-btn"
+                        onClick={() => onUpdateGroupMemberRole(p.id, "admin")}
+                        title="Promote to group admin"
+                      >
+                        Make Admin
+                      </button>
+                    )}
+                    {(canManageGroup && !isSelf) || isSelf ? (
+                      <button
+                        type="button"
+                        className="cm-msg-action-btn is-danger"
+                        onClick={() => onRemoveGroupMember?.(p.id)}
+                      >
+                        {isSelf ? "Leave Group" : "Remove"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           {canManageGroup && (
@@ -471,7 +563,7 @@ function ConversationView({
                 type="search"
                 value={memberQuery}
                 onChange={(e) => setMemberQuery(e.target.value)}
-                placeholder="Add user by username..."
+                placeholder="Invite user by username..."
                 aria-label="Add participant to group"
               />
               {memberResults.map((u) => (
@@ -526,6 +618,7 @@ function ConversationView({
               key={msg.id}
               message={msg}
               currentUserId={currentUserId}
+              participants={conversation.participants || []}
               replyTarget={msg.reply_to_id ? messagesById.get(String(msg.reply_to_id)) : null}
               canModerate={canModerate}
               giphyMediaById={giphyMediaById}
@@ -543,6 +636,32 @@ function ConversationView({
               onDelete={onDeleteMessage}
               onRetryOptimistic={onRetryMessage}
               onVotePoll={onVotePoll}
+              onAnswerQuiz={(optionIndex) =>
+                onInvokeCineBot?.({ command: "quiz_answer", optionIndex })
+              }
+              onConfirmSuggestedPoll={(suggestion) =>
+                onCreatePoll?.({
+                  question: suggestion.question,
+                  options: suggestion.options,
+                  allowVoteChange: false,
+                  closesAt: null,
+                })
+              }
+              onShareBotRecommendation={(rec) =>
+                onSendMessage?.({
+                  content: `CineBot recommended ${rec.title}!`,
+                  attachments: [
+                    {
+                      type: rec.media_type === "tv" ? "tv" : "movie",
+                      tmdb_id: Number(rec.tmdb_id),
+                      media_type: rec.media_type === "tv" ? "tv" : "movie",
+                      title: rec.title,
+                      release_year: rec.year || "",
+                      detail_path: rec.media_type === "tv" ? `/tv/${rec.tmdb_id}` : `/movies/${rec.tmdb_id}`,
+                    },
+                  ],
+                })
+              }
             />
           ))
         )}
@@ -811,6 +930,58 @@ function ConversationView({
 
         {composerError && <span className="cm-inline-error">{composerError}</span>}
 
+        {isDirectPending && (
+          <div className="cm-request-banner" role="status">
+            {isDirectRecipient ? (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <span>Accept this message request to start chatting.</span>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="button cm-btn-compact"
+                    onClick={() => onAcceptRequest?.(conversation.id)}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary cm-btn-compact"
+                    onClick={() => onDeclineRequest?.(conversation.id)}
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <span>
+                Message request pending. You can send messages and attachments once accepted.
+              </span>
+            )}
+          </div>
+        )}
+
+        {isDirectDeclined && (
+          <div className="cm-request-banner" role="status">
+            <span>This message request was declined.</span>
+          </div>
+        )}
+
+        {isCinebotAvailable && !isComposerLocked && (
+          <div className="cm-cinebot-bar" aria-label="CineBot quick commands">
+            <span className="muted" style={{ fontSize: "0.74rem", fontWeight: 600 }}>CineBot:</span>
+            {["/quiz", "/recommend", "/poll", "/summary", "/watchparty"].map((cmd) => (
+              <button
+                key={cmd}
+                type="button"
+                className="cm-msg-action-btn"
+                onClick={() => onInvokeCineBot?.({ command: cmd.slice(1) })}
+              >
+                {cmd}
+              </button>
+            ))}
+          </div>
+        )}
+
         <form className="cm-composer-form" onSubmit={handleSubmit}>
           {!editingMsg && (
             <>
@@ -823,6 +994,7 @@ function ConversationView({
                 }}
                 aria-label="Attach content"
                 title="Attach Movie, TV, GIF, or Link"
+                disabled={isComposerLocked}
               >
                 +
               </button>
@@ -835,6 +1007,7 @@ function ConversationView({
                     setShowPollForm((v) => !v);
                   }}
                   aria-label="Create poll"
+                  disabled={isComposerLocked}
                 >
                   Poll
                 </button>
@@ -845,15 +1018,21 @@ function ConversationView({
             type="text"
             value={text}
             onChange={handleInputChange}
-            placeholder={editingMsg ? "Edit your message..." : "Message..."}
+            placeholder={
+              isComposerLocked
+                ? "Messaging locked until request is accepted..."
+                : editingMsg
+                  ? "Edit your message..."
+                  : "Message..."
+            }
             aria-label="Message input"
             maxLength={2000}
-            disabled={submitting}
+            disabled={submitting || isComposerLocked}
           />
           <button
             type="submit"
             className="button cm-btn-compact"
-            disabled={submitting || (!text.trim() && pendingAttachments.length === 0)}
+            disabled={isComposerLocked || submitting || (!text.trim() && pendingAttachments.length === 0)}
           >
             {editingMsg ? "Save" : "Send"}
           </button>

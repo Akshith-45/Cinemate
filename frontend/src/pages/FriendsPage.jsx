@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  acceptFollowRequest,
+  cancelFollowRequest,
+  declineFollowRequest,
   fetchFriendSuggestions,
+  fetchIncomingFollowRequests,
   followUser,
   searchUsers,
   unfollowUser,
@@ -10,6 +14,15 @@ import {
 function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
   const comp = person.compatibility;
   const label = person.username ? `@${person.username}` : person.display_name || "CineMate User";
+  const isPrivateLocked = person.profile_visibility === "private" && !person.is_following;
+  const buttonLabel =
+    busyUserId === person.id
+      ? "Updating..."
+      : person.is_following
+        ? "Following"
+        : person.request_pending
+          ? "Requested"
+          : "Follow";
 
   return (
     <article className="card stack-sm friend-card" data-testid={`user-card-${person.id}`}>
@@ -38,15 +51,11 @@ function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
 
         <button
           type="button"
-          className={`button ${person.is_following ? "button-secondary" : ""}`}
+          className={`button ${person.is_following || person.request_pending ? "button-secondary" : ""}`}
           disabled={busyUserId === person.id}
           onClick={() => onToggleFollow(person)}
         >
-          {busyUserId === person.id
-            ? "Updating..."
-            : person.is_following
-              ? "Following"
-              : "Follow"}
+          {buttonLabel}
         </button>
       </div>
 
@@ -79,8 +88,14 @@ function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
       )}
 
       <div className="muted" style={{ fontSize: "0.82rem" }}>
-        {person.stats?.followers_count ?? 0} followers &middot;{" "}
-        {person.stats?.reviews_count ?? 0} reviews
+        {isPrivateLocked ? (
+          "Private account · Follow to view stats"
+        ) : (
+          <>
+            {person.stats?.followers_count ?? 0} followers &middot;{" "}
+            {person.stats?.reviews_count ?? 0} reviews
+          </>
+        )}
       </div>
     </article>
   );
@@ -100,6 +115,8 @@ export default function FriendsPage() {
   const [usersError, setUsersError] = useState("");
   const [busyUserId, setBusyUserId] = useState("");
   const [actionError, setActionError] = useState("");
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [requestBusyId, setRequestBusyId] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchInput.trim()), 300);
@@ -145,11 +162,22 @@ export default function FriendsPage() {
     [debouncedQuery]
   );
 
+  const loadIncomingRequests = useCallback(async () => {
+    if (typeof fetchIncomingFollowRequests !== "function") return;
+    try {
+      const res = await fetchIncomingFollowRequests({ page: 1, limit: 20 });
+      setIncomingRequests(res?.items || []);
+    } catch {
+      // Non-blocking: follow requests panel stays hidden if unavailable
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     loadSuggestions(controller.signal);
+    loadIncomingRequests();
     return () => controller.abort();
-  }, [loadSuggestions]);
+  }, [loadSuggestions, loadIncomingRequests]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -163,14 +191,23 @@ export default function FriendsPage() {
     try {
       const res = person.is_following
         ? await unfollowUser(person.id)
-        : await followUser(person.id);
+        : person.request_pending
+          ? await cancelFollowRequest(person.id)
+          : await followUser(person.id);
       const patchList = (list) =>
         list.map((u) =>
           u.id === person.id
             ? {
                 ...u,
-                is_following: res.is_following,
-                stats: { ...(u.stats || {}), followers_count: res.followers_count },
+                is_following: Boolean(res.is_following),
+                request_pending: Boolean(res.request_pending),
+                follow_status:
+                  res.follow_status ||
+                  (res.is_following ? "following" : res.request_pending ? "requested" : "none"),
+                stats:
+                  typeof res.followers_count === "number"
+                    ? { ...(u.stats || {}), followers_count: res.followers_count }
+                    : u.stats,
               }
             : u
         );
@@ -180,6 +217,23 @@ export default function FriendsPage() {
       setActionError(err?.message || "Unable to update follow status.");
     } finally {
       setBusyUserId("");
+    }
+  }
+
+  async function handleRespondFollowRequest(requester, decision) {
+    setRequestBusyId(requester.id);
+    setActionError("");
+    try {
+      if (decision === "accept") {
+        await acceptFollowRequest(requester.id);
+      } else {
+        await declineFollowRequest(requester.id);
+      }
+      setIncomingRequests((prev) => prev.filter((item) => item.id !== requester.id));
+    } catch (err) {
+      setActionError(err?.message || "Unable to update follow request.");
+    } finally {
+      setRequestBusyId("");
     }
   }
 
@@ -198,6 +252,56 @@ export default function FriendsPage() {
         <div className="alert alert-error" role="alert">
           {actionError}
         </div>
+      )}
+
+      {incomingRequests.length > 0 && (
+        <section className="stack-sm" aria-label="Incoming follow requests">
+          <div className="section-header">
+            <div>
+              <h2>Follow Requests ({incomingRequests.length})</h2>
+              <p className="muted">Approve or decline people requesting to follow your private profile.</p>
+            </div>
+          </div>
+          <div className="friends-grid">
+            {incomingRequests.map((requester) => (
+              <article key={requester.id} className="card stack-sm friend-card">
+                <div className="friend-card-top">
+                  <Link to={`/users/${requester.id}`} className="friend-identity">
+                    <div className="friend-avatar friend-avatar-fallback">
+                      {(requester.display_name || requester.username || "C")[0].toUpperCase()}
+                    </div>
+                    <div>
+                      <strong>{requester.display_name || requester.username}</strong>
+                      {requester.username && (
+                        <div className="muted" style={{ fontSize: "0.85rem" }}>
+                          @{requester.username}
+                        </div>
+                      )}
+                    </div>
+                  </Link>
+                  <div className="row-actions" style={{ gap: "0.5rem" }}>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={requestBusyId === requester.id}
+                      onClick={() => handleRespondFollowRequest(requester, "accept")}
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      disabled={requestBusyId === requester.id}
+                      onClick={() => handleRespondFollowRequest(requester, "decline")}
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
       )}
 
       {!debouncedQuery && (

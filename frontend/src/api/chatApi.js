@@ -14,6 +14,50 @@ export function createOrGetDirectConversation(targetUserId) {
   }).then(unwrap);
 }
 
+export function fetchMessageRequests(options = {}) {
+  return apiRequest("/chat/requests", { signal: options.signal }).then(unwrap);
+}
+
+export function acceptMessageRequest(conversationId) {
+  return apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/request/accept`, {
+    method: "POST",
+  }).then(unwrap);
+}
+
+export function declineMessageRequest(conversationId) {
+  return apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/request/decline`, {
+    method: "POST",
+  }).then(unwrap);
+}
+
+export function updateGroupConversation(conversationId, updates) {
+  return apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}`, {
+    method: "PATCH",
+    body: updates,
+  }).then(unwrap);
+}
+
+export function updateGroupMemberRole(conversationId, targetUserId, role) {
+  return apiRequest(
+    `/chat/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(targetUserId)}`,
+    {
+      method: "PATCH",
+      body: { role },
+    }
+  ).then(unwrap);
+}
+
+export function invokeCineBot(conversationId, { command, arg = "", optionIndex = null }) {
+  return apiRequest(`/chat/conversations/${encodeURIComponent(conversationId)}/cinebot`, {
+    method: "POST",
+    body: {
+      command,
+      ...(arg ? { arg } : {}),
+      ...(optionIndex !== null && optionIndex !== undefined ? { option_index: optionIndex } : {}),
+    },
+  }).then(unwrap);
+}
+
 export function createGroupConversation({ groupName, participantIds, groupIcon = null }) {
   return apiRequest("/chat/conversations/group", {
     method: "POST",

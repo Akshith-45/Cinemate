@@ -73,6 +73,9 @@ def test_stage1_messages_pagination_edit_delete_and_attachments(db_app, monkeypa
 
     dm = c1.post("/api/chat/conversations/direct", json={"target_user_id": u2["id"]}, headers=h1)
     conv_id = dm.get_json()["data"]["conversation"]["id"]
+    # Recipient accepts the first-contact message request before exchanging messages
+    accept_res = c2.post(f"/api/chat/conversations/{conv_id}/request/accept", headers=h2)
+    assert accept_res.status_code == 200
 
     # Send 3 messages (including movie, tv, gif, link attachments)
     m1 = c1.post(
@@ -225,6 +228,9 @@ def test_stage2_message_reactions_and_notifications(db_app, monkeypatch):
 
     dm = c1.post("/api/chat/conversations/direct", json={"target_user_id": u2["id"]}, headers=h1)
     conv_id = dm.get_json()["data"]["conversation"]["id"]
+    # Recipient accepts the first-contact message request before exchanging messages
+    accept_res = c2.post(f"/api/chat/conversations/{conv_id}/request/accept", headers=h2)
+    assert accept_res.status_code == 200
 
     sent = c1.post(
         f"/api/chat/conversations/{conv_id}/messages",

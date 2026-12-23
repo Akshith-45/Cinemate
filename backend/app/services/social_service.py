@@ -15,13 +15,20 @@ from app.models import (
     DEFAULT_PRIVACY_SETTINGS,
     USER_COLLECTION,
     USER_FOLLOWS_COLLECTION,
+    accept_follow_request_record,
+    cancel_follow_request_record,
     count_follow_stats,
     count_reviews,
     create_follow_record,
+    create_follow_request_record,
+    decline_follow_request_record,
     delete_follow_record,
     ensure_follow_indexes,
+    get_follow_request_status,
     is_following_user,
     list_following_user_ids,
+    list_incoming_follow_request_records,
+    list_outgoing_follow_request_target_ids,
     serialize_user,
 )
 from app.services import compatibility_service
@@ -74,6 +81,7 @@ def _build_social_user_card(
     *,
     viewer_oid: ObjectId,
     following_set: set[str] | None = None,
+    outgoing_requests_set: set[str] | None = None,
     include_compatibility: bool = True,
 ) -> dict[str, Any]:
     """Serialize a discoverable user card with follow status and optional Phase 3.5 compatibility."""
@@ -83,6 +91,16 @@ def _build_social_user_card(
         if following_set is not None
         else is_following_user(viewer_oid, user_doc["_id"])
     )
+    request_pending = (
+        False
+        if is_following
+        else (
+            target_id in outgoing_requests_set
+            if outgoing_requests_set is not None
+            else get_follow_request_status(viewer_oid, user_doc["_id"]) == "pending"
+        )
+    )
+    follow_status = "following" if is_following else ("requested" if request_pending else "none")
     payload = serialize_user(user_doc, include_private=False, viewer_follows=is_following)
     privacy = {**DEFAULT_PRIVACY_SETTINGS, **(user_doc.get("privacy_settings") or {})}
     visibility = str(privacy.get("profile_visibility", "public"))
@@ -99,8 +117,10 @@ def _build_social_user_card(
         "following_count": follow_counts["following_count"],
     }
     payload["is_following"] = is_following
+    payload["request_pending"] = request_pending
+    payload["follow_status"] = follow_status
 
-    if include_compatibility and str(viewer_oid) != target_id and can_view_details and visibility != "private":
+    if include_compatibility and str(viewer_oid) != target_id and can_view_details:
         try:
             comp = compatibility_service.compare_user_tastes(viewer_oid, user_doc["_id"])
             payload["compatibility"] = {
@@ -122,7 +142,7 @@ def _build_social_user_card(
 
 
 def follow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
-    """Follow another active non-private CineMate user."""
+    """Follow a public user immediately, or create a pending follow request for a private user."""
     f_oid = _coerce_oid(follower_id, "follower_id")
     t_oid = _coerce_oid(target_user_id, "target_user_id")
     if f_oid == t_oid:
@@ -136,13 +156,6 @@ def follow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
     if not target_user or target_user.get("account_status", "active") != "active":
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
 
-    if _is_private_profile(target_user):
-        raise AuthorizationError(
-            message="This user's profile is private.",
-            code="FORBIDDEN_PRIVATE_PROFILE",
-        )
-
-    create_follow_record(f_oid, t_oid)
     from app.services import notification_service
 
     follower_doc = db[USER_COLLECTION].find_one({"_id": f_oid}, {"username": 1, "display_name": 1}) or {}
@@ -151,6 +164,28 @@ def follow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
         if follower_doc.get("username")
         else (follower_doc.get("display_name") or "Someone")
     )
+
+    if _is_private_profile(target_user):
+        create_follow_request_record(f_oid, t_oid)
+        notification_service.create_notification(
+            recipient_id=t_oid,
+            sender_id=f_oid,
+            notification_type="follow_request",
+            related_resource_id=str(f_oid),
+            related_resource_type="user",
+            message=f"{actor_label} requested to follow you.",
+        )
+        counts = count_follow_stats(t_oid)
+        return {
+            "target_user_id": str(t_oid),
+            "is_following": False,
+            "request_pending": True,
+            "follow_status": "requested",
+            "followers_count": counts["followers_count"],
+            "following_count": counts["following_count"],
+        }
+
+    create_follow_record(f_oid, t_oid)
     notification_service.create_notification(
         recipient_id=t_oid,
         sender_id=f_oid,
@@ -169,13 +204,15 @@ def follow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
     return {
         "target_user_id": str(t_oid),
         "is_following": True,
+        "request_pending": False,
+        "follow_status": "following",
         "followers_count": counts["followers_count"],
         "following_count": counts["following_count"],
     }
 
 
 def unfollow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
-    """Unfollow a user."""
+    """Unfollow a user or cancel an outgoing pending follow request."""
     f_oid = _coerce_oid(follower_id, "follower_id")
     t_oid = _coerce_oid(target_user_id, "target_user_id")
     if f_oid == t_oid:
@@ -185,10 +222,111 @@ def unfollow_user(follower_id: Any, target_user_id: Any) -> dict[str, Any]:
         )
 
     delete_follow_record(f_oid, t_oid)
+    cancel_follow_request_record(f_oid, t_oid)
     counts = count_follow_stats(t_oid)
     return {
         "target_user_id": str(t_oid),
         "is_following": False,
+        "request_pending": False,
+        "follow_status": "none",
+        "followers_count": counts["followers_count"],
+        "following_count": counts["following_count"],
+    }
+
+
+def list_incoming_follow_requests(
+    user_id: Any,
+    *,
+    page: Any = 1,
+    limit: Any = 20,
+) -> dict[str, Any]:
+    """List pending incoming follow requests for the authenticated user."""
+    uid = _coerce_oid(user_id, "user_id")
+    clean_page = validate_pagination_page(page, max_page=1000)
+    clean_limit = _validate_int_limit(limit, max_val=50)
+    skip = (clean_page - 1) * clean_limit
+
+    rows, total = list_incoming_follow_request_records(uid, skip=skip, limit=clean_limit)
+    requester_oids = [r["requester_id"] for r in rows]
+    db = mongo.get_db()
+    user_docs = (
+        list(db[USER_COLLECTION].find({"_id": {"$in": requester_oids}, "account_status": "active"}))
+        if requester_oids
+        else []
+    )
+    users_by_id = {doc["_id"]: doc for doc in user_docs}
+    viewer_following = {str(x) for x in list_following_user_ids(uid)}
+    outgoing_reqs = list_outgoing_follow_request_target_ids(uid)
+
+    items = []
+    for row in rows:
+        u_doc = users_by_id.get(row["requester_id"])
+        if not u_doc:
+            continue
+        card = _build_social_user_card(
+            u_doc,
+            viewer_oid=uid,
+            following_set=viewer_following,
+            outgoing_requests_set=outgoing_reqs,
+            include_compatibility=False,
+        )
+        card["requested_at"] = row["created_at"].isoformat() if row.get("created_at") else None
+        items.append(card)
+
+    return {
+        "items": items,
+        "page": clean_page,
+        "limit": clean_limit,
+        "total": total,
+        "has_next": (skip + len(rows)) < total,
+    }
+
+
+def accept_follow_request(target_user_id: Any, requester_id: Any) -> dict[str, Any]:
+    """Accept an incoming follow request, creating the follow relationship and notifying requester."""
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    r_oid = _coerce_oid(requester_id, "requester_id")
+    accepted = accept_follow_request_record(t_oid, r_oid)
+    if not accepted:
+        raise NotFoundError(message="Follow request not found.", code="FOLLOW_REQUEST_NOT_FOUND")
+
+    db = mongo.get_db()
+    target_doc = db[USER_COLLECTION].find_one({"_id": t_oid}, {"username": 1, "display_name": 1}) or {}
+    actor_label = (
+        f"@{target_doc['username']}"
+        if target_doc.get("username")
+        else (target_doc.get("display_name") or "Someone")
+    )
+    from app.services import notification_service
+
+    notification_service.create_notification(
+        recipient_id=r_oid,
+        sender_id=t_oid,
+        notification_type="follow_request_accepted",
+        related_resource_id=str(t_oid),
+        related_resource_type="user",
+        message=f"{actor_label} accepted your follow request.",
+    )
+    counts = count_follow_stats(t_oid)
+    return {
+        "requester_id": str(r_oid),
+        "accepted": True,
+        "followers_count": counts["followers_count"],
+        "following_count": counts["following_count"],
+    }
+
+
+def decline_follow_request(target_user_id: Any, requester_id: Any) -> dict[str, Any]:
+    """Decline an incoming follow request without creating a follow edge."""
+    t_oid = _coerce_oid(target_user_id, "target_user_id")
+    r_oid = _coerce_oid(requester_id, "requester_id")
+    declined = decline_follow_request_record(t_oid, r_oid)
+    if not declined:
+        raise NotFoundError(message="Follow request not found.", code="FOLLOW_REQUEST_NOT_FOUND")
+    counts = count_follow_stats(t_oid)
+    return {
+        "requester_id": str(r_oid),
+        "declined": True,
         "followers_count": counts["followers_count"],
         "following_count": counts["following_count"],
     }
@@ -213,7 +351,7 @@ def list_followers(
     if not target_user:
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
     if str(v_oid) != str(t_oid):
-        if _is_private_profile(target_user):
+        if _is_private_profile(target_user) and not is_following_user(v_oid, t_oid):
             raise AuthorizationError(
                 message="This user's profile is private.",
                 code="FORBIDDEN_PRIVATE_PROFILE",
@@ -241,11 +379,13 @@ def list_followers(
             for u in db[USER_COLLECTION].find({"_id": {"$in": follower_oids}, "account_status": "active"})
         }
         viewer_following = {str(uid) for uid in list_following_user_ids(v_oid)}
+        outgoing_reqs = list_outgoing_follow_request_target_ids(v_oid)
         items = [
             _build_social_user_card(
                 users_map[str(fid)],
                 viewer_oid=v_oid,
                 following_set=viewer_following,
+                outgoing_requests_set=outgoing_reqs,
                 include_compatibility=False,
             )
             for fid in follower_oids
@@ -284,7 +424,7 @@ def list_following(
     if not target_user:
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
     if str(v_oid) != str(t_oid):
-        if _is_private_profile(target_user):
+        if _is_private_profile(target_user) and not is_following_user(v_oid, t_oid):
             raise AuthorizationError(
                 message="This user's profile is private.",
                 code="FORBIDDEN_PRIVATE_PROFILE",
@@ -312,11 +452,13 @@ def list_following(
             for u in db[USER_COLLECTION].find({"_id": {"$in": following_oids}, "account_status": "active"})
         }
         viewer_following = {str(uid) for uid in list_following_user_ids(v_oid)}
+        outgoing_reqs = list_outgoing_follow_request_target_ids(v_oid)
         items = [
             _build_social_user_card(
                 users_map[str(fid)],
                 viewer_oid=v_oid,
                 following_set=viewer_following,
+                outgoing_requests_set=outgoing_reqs,
                 include_compatibility=False,
             )
             for fid in following_oids
@@ -355,7 +497,6 @@ def search_users(
             "_id": {"$ne": v_oid},
             "account_status": "active",
             "role": {"$nin": ["admin", "system"]},
-            "privacy_settings.profile_visibility": {"$ne": "private"},
         }
         if clean_q:
             escaped = re.escape(clean_q)
@@ -363,6 +504,8 @@ def search_users(
                 {"username": {"$regex": escaped, "$options": "i"}},
                 {"display_name": {"$regex": escaped, "$options": "i"}},
             ]
+        else:
+            mongo_query["privacy_settings.profile_visibility"] = {"$ne": "private"}
 
         total = db[USER_COLLECTION].count_documents(mongo_query)
         skip = (clean_page - 1) * clean_limit
@@ -374,11 +517,13 @@ def search_users(
             .limit(clean_limit)
         )
         viewer_following = {str(uid) for uid in list_following_user_ids(v_oid)}
+        outgoing_reqs = list_outgoing_follow_request_target_ids(v_oid)
         items = [
             _build_social_user_card(
                 doc,
                 viewer_oid=v_oid,
                 following_set=viewer_following,
+                outgoing_requests_set=outgoing_reqs,
                 include_compatibility=True,
             )
             for doc in docs
@@ -421,12 +566,14 @@ def get_suggested_friends(viewer_id: Any, *, limit: Any = 12) -> dict[str, Any]:
         )
 
         viewer_following = {str(uid) for uid in following_oids}
+        outgoing_reqs = list_outgoing_follow_request_target_ids(v_oid)
         scored_cards: list[dict[str, Any]] = []
         for doc in candidates:
             card = _build_social_user_card(
                 doc,
                 viewer_oid=v_oid,
                 following_set=viewer_following,
+                outgoing_requests_set=outgoing_reqs,
                 include_compatibility=True,
             )
             scored_cards.append(card)

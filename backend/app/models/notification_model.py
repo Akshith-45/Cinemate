@@ -21,6 +21,8 @@ NOTIFICATIONS_COLLECTION = "notifications"
 VALID_NOTIFICATION_TYPES: frozenset[str] = frozenset(
     {
         "new_follower",
+        "follow_request",
+        "follow_request_accepted",
         "review_liked",
         "review_commented",
         "comment_replied",
@@ -30,6 +32,8 @@ VALID_NOTIFICATION_TYPES: frozenset[str] = frozenset(
         "quiz_invite",
         "direct_message",
         "group_message",
+        "message_request",
+        "message_request_accepted",
         "community_invite",
         "community_request",
         "community_request_approved",

@@ -70,6 +70,22 @@ def ensure_conversation_indexes(db: Database[Any]) -> None:
     ensure_indexes_once(db, "conversations_and_members", _create)
 
 
+def _normalize_legacy_preview(raw_preview: str, message_type: str) -> str:
+    text = str(raw_preview or "").strip()
+    if message_type == "poll":
+        return "Created a poll"
+    upper = text.upper()
+    if upper.startswith("[GIF]"):
+        return "Sent a GIF"
+    if upper.startswith("[MOVIE]"):
+        return "Shared a movie"
+    if upper.startswith("[TV]"):
+        return "Shared a TV show"
+    if upper.startswith("[LINK]") or upper.startswith("[ATTACHMENT]") or upper.startswith("[FILE]") or upper.startswith("[IMAGE]"):
+        return "Sent an attachment"
+    return text
+
+
 def serialize_conversation(
     doc: dict[str, Any],
     *,
@@ -82,11 +98,12 @@ def serialize_conversation(
     serialized_last = None
     if isinstance(last_msg, dict):
         lm_at = last_msg.get("created_at")
+        lm_type = str(last_msg.get("message_type") or "text")
         serialized_last = {
             "message_id": str(last_msg.get("message_id")) if last_msg.get("message_id") else None,
             "sender_id": str(last_msg.get("sender_id")) if last_msg.get("sender_id") else None,
-            "preview": str(last_msg.get("preview") or ""),
-            "message_type": str(last_msg.get("message_type") or "text"),
+            "preview": _normalize_legacy_preview(last_msg.get("preview") or "", lm_type),
+            "message_type": lm_type,
             "created_at": lm_at.isoformat() if isinstance(lm_at, datetime) else lm_at,
         }
 
@@ -94,10 +111,13 @@ def serialize_conversation(
     updated_at = doc.get("updated_at")
     last_msg_at = doc.get("last_message_at")
     last_read_at = member_doc.get("last_read_at") if member_doc else None
+    requested_at = doc.get("requested_at")
+    responded_at = doc.get("responded_at")
+    conv_type = doc.get("conversation_type", "direct")
 
     return {
         "id": str(doc["_id"]),
-        "conversation_type": doc.get("conversation_type", "direct"),
+        "conversation_type": conv_type,
         "group_name": doc.get("group_name"),
         "group_icon": doc.get("group_icon"),
         "community_id": str(doc["community_id"]) if doc.get("community_id") else None,
@@ -105,6 +125,12 @@ def serialize_conversation(
         "creator_id": str(doc["creator_id"]) if doc.get("creator_id") else None,
         "participant_ids": [str(pid) for pid in (doc.get("participant_ids") or [])],
         "participants": participants if participants is not None else [],
+        "request_status": (doc.get("request_status") or "accepted") if conv_type == "direct" else None,
+        "requester_id": str(doc["requester_id"]) if doc.get("requester_id") else None,
+        "recipient_id": str(doc["recipient_id"]) if doc.get("recipient_id") else None,
+        "requested_at": requested_at.isoformat() if isinstance(requested_at, datetime) else requested_at,
+        "responded_at": responded_at.isoformat() if isinstance(responded_at, datetime) else responded_at,
+        "cinebot_enabled": bool(doc.get("cinebot_enabled", True)) if conv_type in {"group", "channel"} else False,
         "last_message": serialized_last,
         "last_message_at": last_msg_at.isoformat() if isinstance(last_msg_at, datetime) else last_msg_at,
         "unread_count": max(0, int(unread_count)),
@@ -129,6 +155,23 @@ def upsert_direct_conversation_record(user_a: ObjectId, user_b: ObjectId) -> tup
     existing = db[CONVERSATIONS_COLLECTION].find_one({"direct_key": direct_key})
     if existing:
         _ensure_member_records(db, existing["_id"], [(user_a, "member"), (user_b, "member")])
+        # If the previous recipient initiates contact after declining, allow reopening as accepted
+        if (
+            existing.get("request_status") == "declined"
+            and existing.get("recipient_id") == user_a
+        ):
+            now = utc_now()
+            existing = db[CONVERSATIONS_COLLECTION].find_one_and_update(
+                {"_id": existing["_id"]},
+                {
+                    "$set": {
+                        "request_status": "accepted",
+                        "responded_at": now,
+                        "updated_at": now,
+                    }
+                },
+                return_document=ReturnDocument.AFTER,
+            ) or existing
         return existing, False
 
     now = utc_now()
@@ -137,6 +180,12 @@ def upsert_direct_conversation_record(user_a: ObjectId, user_b: ObjectId) -> tup
         "direct_key": direct_key,
         "participant_ids": [user_a, user_b],
         "creator_id": user_a,
+        "requester_id": user_a,
+        "recipient_id": user_b,
+        "request_status": "pending",
+        "requested_at": now,
+        "responded_at": None,
+        "declined_at": None,
         "group_name": None,
         "group_icon": None,
         "community_id": None,
@@ -189,6 +238,7 @@ def create_group_conversation_record(
         "creator_id": creator_id,
         "group_name": clean_name,
         "group_icon": sanitize_plain_text(str(group_icon))[:300] if group_icon else None,
+        "cinebot_enabled": True,
         "community_id": None,
         "channel_slug": None,
         "last_message": None,
@@ -355,3 +405,86 @@ def update_member_read_state_record(
         {"$set": updates},
         return_document=ReturnDocument.AFTER,
     )
+
+
+def update_group_conversation_record(
+    conversation_id: ObjectId,
+    *,
+    group_name: str | None = None,
+    group_icon: str | None = None,
+    cinebot_enabled: bool | None = None,
+) -> dict[str, Any]:
+    """Update group metadata and settings."""
+    db = mongo.get_db()
+    ensure_conversation_indexes(db)
+    now = utc_now()
+    set_fields: dict[str, Any] = {"updated_at": now}
+    if group_name is not None:
+        clean_name = sanitize_plain_text(str(group_name or ""), collapse_whitespace=True)[:80]
+        if len(clean_name) < 1:
+            raise ValidationError(message="Group name cannot be empty.")
+        set_fields["group_name"] = clean_name
+    if group_icon is not None:
+        clean_icon = sanitize_plain_text(str(group_icon or ""), collapse_whitespace=True)[:300]
+        set_fields["group_icon"] = clean_icon or None
+    if cinebot_enabled is not None:
+        set_fields["cinebot_enabled"] = bool(cinebot_enabled)
+
+    updated = db[CONVERSATIONS_COLLECTION].find_one_and_update(
+        {"_id": conversation_id, "conversation_type": "group"},
+        {"$set": set_fields},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise NotFoundError(message="Group conversation not found.")
+    return updated
+
+
+def update_group_member_role_record(
+    conversation_id: ObjectId,
+    user_id: ObjectId,
+    role: str,
+) -> dict[str, Any]:
+    """Update a group member's role (admin or member)."""
+    if role not in {"admin", "member"}:
+        raise ValidationError(message="Group role must be 'admin' or 'member'.")
+    db = mongo.get_db()
+    ensure_conversation_indexes(db)
+    updated = db[CONVERSATION_MEMBERS_COLLECTION].find_one_and_update(
+        {"conversation_id": conversation_id, "user_id": user_id},
+        {"$set": {"role": role, "updated_at": utc_now()}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise NotFoundError(message="Group member not found.")
+    return updated
+
+
+def respond_to_direct_request_record(
+    conversation_id: ObjectId,
+    *,
+    action: str,
+) -> dict[str, Any]:
+    """Transition a pending direct message request to accepted or declined."""
+    if action not in {"accept", "decline"}:
+        raise ValidationError(message="Action must be 'accept' or 'decline'.")
+    db = mongo.get_db()
+    ensure_conversation_indexes(db)
+    now = utc_now()
+    new_status = "accepted" if action == "accept" else "declined"
+    set_fields: dict[str, Any] = {
+        "request_status": new_status,
+        "responded_at": now,
+        "updated_at": now,
+    }
+    if new_status == "declined":
+        set_fields["declined_at"] = now
+
+    updated = db[CONVERSATIONS_COLLECTION].find_one_and_update(
+        {"_id": conversation_id, "conversation_type": "direct", "request_status": "pending"},
+        {"$set": set_fields},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise ValidationError(message="This message request is no longer pending.")
+    return updated

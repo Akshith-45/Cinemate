@@ -1,41 +1,35 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { fetchUserFollowing, searchUsers } from "../../api/socialApi";
+import { formatConversationPreview } from "../../utils/chatPreview";
 
-function getConversationTitle(conv, currentUserId) {
-  if (!conv) return "Conversation";
-  if (conv.conversation_type === "group") {
-    return conv.group_name || "Group Conversation";
-  }
-  const other = (conv.participants || []).find((p) => String(p.id) !== String(currentUserId));
-  return other?.display_name || other?.username || "Direct Message";
+function getOtherParticipant(conv, currentUserId) {
+  return (conv?.participants || []).find((p) => String(p.id) !== String(currentUserId)) || null;
 }
 
-function getConversationOnline(conv, currentUserId) {
-  if (!conv || conv.conversation_type !== "direct") return false;
-  const other = (conv.participants || []).find((p) => String(p.id) !== String(currentUserId));
-  return Boolean(other?.online);
+function getConversationTitle(conv, currentUserId) {
+  const other = getOtherParticipant(conv, currentUserId);
+  return other?.display_name || (other?.username ? `@${other.username}` : "Direct Message");
 }
 
 function DirectMessagesSidebar({
   currentUserId,
   conversations = [],
+  messageRequests = { incoming: [], outgoing: [] },
   activeConversationId,
   loading = false,
   error = "",
   onSelectConversation,
   onStartDirectConversation,
-  onCreateGroupConversation,
+  onAcceptRequest,
+  onDeclineRequest,
   onRetryLoad,
 }) {
+  const [dmTab, setDmTab] = useState("chats"); // chats | requests
   const [searchInput, setSearchInput] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [friends, setFriends] = useState([]);
-  const [showGroupForm, setShowGroupForm] = useState(false);
-  const [groupName, setGroupName] = useState("");
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [creatingGroup, setCreatingGroup] = useState(false);
-  const [groupError, setGroupError] = useState("");
+  const [respondingId, setRespondingId] = useState("");
 
   useEffect(() => {
     if (!currentUserId) return undefined;
@@ -84,50 +78,57 @@ function DirectMessagesSidebar({
   }, [searchInput, currentUserId]);
 
   const directConversations = useMemo(
-    () => conversations.filter((c) => c.conversation_type === "direct"),
-    [conversations]
-  );
-  const groupConversations = useMemo(
-    () => conversations.filter((c) => c.conversation_type === "group"),
+    () =>
+      conversations.filter(
+        (c) =>
+          c.conversation_type === "direct" &&
+          (!c.request_status || c.request_status === "accepted")
+      ),
     [conversations]
   );
 
-  function toggleGroupParticipant(uid) {
-    setSelectedIds((prev) =>
-      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
-    );
-  }
+  const incomingRequests = messageRequests?.incoming || [];
+  const outgoingRequests = messageRequests?.outgoing || [];
+  const requestCount = incomingRequests.length;
 
-  async function handleCreateGroup(e) {
-    e.preventDefault();
-    if (!groupName.trim() || selectedIds.length === 0 || creatingGroup) return;
-    setGroupError("");
-    setCreatingGroup(true);
+  async function handleRespond(convId, action) {
+    if (respondingId) return;
+    setRespondingId(convId);
     try {
-      await onCreateGroupConversation?.({
-        groupName: groupName.trim(),
-        participantIds: selectedIds,
-      });
-      setGroupName("");
-      setSelectedIds([]);
-      setShowGroupForm(false);
-    } catch (err) {
-      setGroupError(err?.message || "Failed to create group.");
+      if (action === "accept") {
+        await onAcceptRequest?.(convId);
+      } else {
+        await onDeclineRequest?.(convId);
+      }
     } finally {
-      setCreatingGroup(false);
+      setRespondingId("");
     }
   }
 
   return (
-    <aside className="cm-chat-sidebar" aria-label="Direct messages and conversations">
+    <aside className="cm-chat-sidebar" aria-label="Direct messages and requests">
       <div className="cm-sidebar-header">
-        <h2>Messages</h2>
+        <h2>Direct Messages</h2>
+      </div>
+
+      <div className="cm-comm-tabs" role="tablist" aria-label="Direct message views">
         <button
           type="button"
-          className="button button-secondary cm-btn-compact"
-          onClick={() => setShowGroupForm((v) => !v)}
+          role="tab"
+          aria-selected={dmTab === "chats"}
+          className={`cm-comm-tab ${dmTab === "chats" ? "is-active" : ""}`}
+          onClick={() => setDmTab("chats")}
         >
-          {showGroupForm ? "Close" : "+ New Group"}
+          Chats ({directConversations.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dmTab === "requests"}
+          className={`cm-comm-tab ${dmTab === "requests" ? "is-active" : ""}`}
+          onClick={() => setDmTab("requests")}
+        >
+          Requests {requestCount > 0 ? `(${requestCount})` : ""}
         </button>
       </div>
 
@@ -140,52 +141,6 @@ function DirectMessagesSidebar({
           aria-label="Search CineMate users"
         />
       </div>
-
-      {showGroupForm && (
-        <form className="cm-group-creator stack-xs" onSubmit={handleCreateGroup}>
-          <input
-            type="text"
-            value={groupName}
-            onChange={(e) => setGroupName(e.target.value)}
-            placeholder="Group name (e.g., Nolan Fans)"
-            aria-label="Group name"
-            maxLength={80}
-          />
-          <p className="muted" style={{ fontSize: "0.76rem", margin: 0 }}>
-            Select friends ({selectedIds.length} selected):
-          </p>
-          <div className="cm-group-picker-list">
-            {friends.length === 0 ? (
-              <span className="muted" style={{ fontSize: "0.76rem" }}>
-                Follow friends or search users to add them.
-              </span>
-            ) : (
-              friends.map((f) => {
-                const fid = String(f.id || f._id);
-                const checked = selectedIds.includes(fid);
-                return (
-                  <label key={fid} className="cm-group-picker-item">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleGroupParticipant(fid)}
-                    />
-                    <span>{f.display_name || f.username}</span>
-                  </label>
-                );
-              })
-            )}
-          </div>
-          {groupError && <span className="cm-inline-error">{groupError}</span>}
-          <button
-            type="submit"
-            className="button cm-btn-compact"
-            disabled={creatingGroup || !groupName.trim() || selectedIds.length === 0}
-          >
-            {creatingGroup ? "Creating..." : "Create Group"}
-          </button>
-        </form>
-      )}
 
       <div className="cm-sidebar-scroll">
         {searchInput.trim() && (
@@ -227,19 +182,93 @@ function DirectMessagesSidebar({
           </div>
         )}
 
-        {loading && conversations.length === 0 ? (
+        {dmTab === "requests" ? (
+          <div className="stack-sm">
+            <div className="cm-sidebar-section">
+              <div className="cm-sidebar-section-title">Incoming Requests</div>
+              {incomingRequests.length === 0 ? (
+                <p className="muted cm-sidebar-empty">No incoming message requests.</p>
+              ) : (
+                incomingRequests.map((req) => {
+                  const other = getOtherParticipant(req, currentUserId);
+                  const busy = respondingId === req.id;
+                  return (
+                    <div key={req.id} className="cm-request-card">
+                      <div className="cm-conv-main" onClick={() => onSelectConversation?.(req.id)}>
+                        <strong className="cm-conv-name">
+                          {other?.display_name || other?.username || "CineMate User"}
+                        </strong>
+                        {other?.username && (
+                          <span className="cm-conv-preview">@{other.username} · Pending request</span>
+                        )}
+                      </div>
+                      <div className="row-actions" style={{ marginTop: "0.4rem" }}>
+                        <button
+                          type="button"
+                          className="button cm-btn-compact"
+                          disabled={busy}
+                          onClick={() => handleRespond(req.id, "accept")}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-secondary cm-btn-compact"
+                          disabled={busy}
+                          onClick={() => handleRespond(req.id, "decline")}
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="cm-sidebar-section">
+              <div className="cm-sidebar-section-title">Outgoing Requests</div>
+              {outgoingRequests.length === 0 ? (
+                <p className="muted cm-sidebar-empty">No outgoing message requests.</p>
+              ) : (
+                outgoingRequests.map((req) => {
+                  const other = getOtherParticipant(req, currentUserId);
+                  return (
+                    <button
+                      key={req.id}
+                      type="button"
+                      className={`cm-conv-item ${String(req.id) === String(activeConversationId) ? "is-active" : ""}`}
+                      onClick={() => onSelectConversation?.(req.id)}
+                    >
+                      <div className="cm-conv-main">
+                        <strong className="cm-conv-name">
+                          {other?.display_name || other?.username || "CineMate User"}
+                        </strong>
+                        <span className="cm-conv-preview">
+                          Status: {req.request_status === "declined" ? "Declined" : "Pending acceptance"}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        ) : loading && conversations.length === 0 ? (
           <p className="muted cm-sidebar-empty">Loading conversations...</p>
         ) : (
           <>
             <div className="cm-sidebar-section">
-              <div className="cm-sidebar-section-title">Direct Messages</div>
+              <div className="cm-sidebar-section-title">Conversations</div>
               {directConversations.length === 0 ? (
                 <p className="muted cm-sidebar-empty">No direct messages yet.</p>
               ) : (
                 directConversations.map((conv) => {
                   const title = getConversationTitle(conv, currentUserId);
-                  const isOnline = getConversationOnline(conv, currentUserId);
+                  const other = getOtherParticipant(conv, currentUserId);
+                  const isOnline = Boolean(other?.online);
                   const isActive = String(conv.id) === String(activeConversationId);
+                  const preview = formatConversationPreview(conv);
                   return (
                     <button
                       key={conv.id}
@@ -253,41 +282,7 @@ function DirectMessagesSidebar({
                       />
                       <div className="cm-conv-main">
                         <strong className="cm-conv-name">{title}</strong>
-                        <span className="cm-conv-preview">
-                          {conv.last_message?.preview || "No messages yet"}
-                        </span>
-                      </div>
-                      {conv.unread_count > 0 && (
-                        <span className="cm-unread-badge">{conv.unread_count}</span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="cm-sidebar-section">
-              <div className="cm-sidebar-section-title">Group Conversations</div>
-              {groupConversations.length === 0 ? (
-                <p className="muted cm-sidebar-empty">No group conversations yet.</p>
-              ) : (
-                groupConversations.map((conv) => {
-                  const isActive = String(conv.id) === String(activeConversationId);
-                  return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      className={`cm-conv-item ${isActive ? "is-active" : ""}`}
-                      onClick={() => onSelectConversation?.(conv.id)}
-                    >
-                      <span className="cm-group-avatar" aria-hidden="true">
-                        {(conv.group_name || "G").slice(0, 2).toUpperCase()}
-                      </span>
-                      <div className="cm-conv-main">
-                        <strong className="cm-conv-name">{conv.group_name || "Group"}</strong>
-                        <span className="cm-conv-preview">
-                          {conv.last_message?.preview || `${conv.participant_ids?.length || 0} members`}
-                        </span>
+                        <span className="cm-conv-preview">{preview || "No messages yet"}</span>
                       </div>
                       {conv.unread_count > 0 && (
                         <span className="cm-unread-badge">{conv.unread_count}</span>

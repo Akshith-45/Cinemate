@@ -136,8 +136,8 @@ describe("Stage 3 Communities & Channel Messaging UI", () => {
       </MemoryRouter>
     );
 
-    // Open Discover Communities
-    fireEvent.click(screen.getByRole("button", { name: "Discover Communities" }));
+    // Open Communities hub (defaults to Discover)
+    fireEvent.click(screen.getByRole("button", { name: "Communities" }));
     expect(await screen.findByText(/Sci-Fi Club/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Join Community" }));

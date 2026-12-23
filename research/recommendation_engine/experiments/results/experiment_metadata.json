@@ -1,0 +1,17 @@
+{
+  "seed": 42,
+  "top_k": 10,
+  "split_sizes": {
+    "train_rows": 409,
+    "val_rows": 40,
+    "test_rows": 40
+  },
+  "selected_hybrid_weights_on_val": {
+    "user_cf": 0.1,
+    "item_cf": 0.1,
+    "mf": 0.2,
+    "content": 0.5,
+    "popularity": 0.1
+  },
+  "best_val_ndcg_at_k": 0.284
+}

@@ -9,7 +9,15 @@ import {
 } from "../api/reviewApi";
 import { fetchOwnProfile, fetchUserProfileById } from "../api/userApi";
 import { fetchUserProfileGist } from "../api/gistApi";
-import { fetchUserCompatibility, followUser, unfollowUser } from "../api/socialApi";
+import {
+  acceptFollowRequest,
+  cancelFollowRequest,
+  declineFollowRequest,
+  fetchIncomingFollowRequests,
+  fetchUserCompatibility,
+  followUser,
+  unfollowUser,
+} from "../api/socialApi";
 import { fetchUserAchievements } from "../api/achievementApi";
 import FollowListModal from "../components/FollowListModal";
 import PreferenceEditor from "../components/PreferenceEditor";
@@ -69,6 +77,8 @@ export default function ProfilePage() {
   const [likingId, setLikingId] = useState(null);
   const [followBusy, setFollowBusy] = useState(false);
   const [followModalMode, setFollowModalMode] = useState(null);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+  const [requestBusyId, setRequestBusyId] = useState("");
   const [compatibility, setCompatibility] = useState(null);
   const [achievementSummary, setAchievementSummary] = useState(null);
   const [profileGist, setProfileGist] = useState(null);
@@ -117,7 +127,8 @@ export default function ProfilePage() {
   }, [loadProfile]);
 
   useEffect(() => {
-    if (!isAuthenticated || !targetUserId || profileUser?.profile_visibility === "private") {
+    const canViewPrivate = isOwnProfile || Boolean(profileUser?.is_following);
+    if (!isAuthenticated || !targetUserId || (profileUser?.profile_visibility === "private" && !canViewPrivate)) {
       setAchievementSummary(null);
       return;
     }
@@ -130,10 +141,11 @@ export default function ProfilePage() {
         if (!controller.signal.aborted) setAchievementSummary(null);
       });
     return () => controller.abort();
-  }, [isAuthenticated, targetUserId, profileUser?.profile_visibility]);
+  }, [isAuthenticated, isOwnProfile, targetUserId, profileUser?.profile_visibility, profileUser?.is_following]);
 
   useEffect(() => {
-    if (isOwnProfile || !isAuthenticated || !targetUserId || profileUser?.profile_visibility === "private") {
+    const canViewPrivate = isOwnProfile || Boolean(profileUser?.is_following);
+    if (isOwnProfile || !isAuthenticated || !targetUserId || (profileUser?.profile_visibility === "private" && !canViewPrivate)) {
       setCompatibility(null);
       return;
     }
@@ -146,15 +158,16 @@ export default function ProfilePage() {
         if (!controller.signal.aborted) setCompatibility(null);
       });
     return () => controller.abort();
-  }, [isOwnProfile, isAuthenticated, targetUserId, profileUser?.profile_visibility]);
+  }, [isOwnProfile, isAuthenticated, targetUserId, profileUser?.profile_visibility, profileUser?.is_following]);
 
   useEffect(() => {
     setProfileGist(null);
     setProfileGistPrivate(false);
     setProfileGistError("");
-    if (!isAuthenticated || !targetUserId || (profileUser?.profile_visibility === "private" && !isOwnProfile)) {
+    const canViewPrivate = isOwnProfile || Boolean(profileUser?.is_following);
+    if (!isAuthenticated || !targetUserId || (profileUser?.profile_visibility === "private" && !canViewPrivate)) {
       setProfileGistLoading(false);
-      if (profileUser?.profile_visibility === "private" && !isOwnProfile) {
+      if (profileUser?.profile_visibility === "private" && !canViewPrivate) {
         setProfileGistPrivate(true);
       }
       return;
@@ -179,7 +192,17 @@ export default function ProfilePage() {
         if (!controller.signal.aborted) setProfileGistLoading(false);
       });
     return () => controller.abort();
-  }, [isAuthenticated, isOwnProfile, targetUserId, profileUser?.profile_visibility, profileUser?.privacy_settings?.show_gist]);
+  }, [isAuthenticated, isOwnProfile, targetUserId, profileUser?.profile_visibility, profileUser?.is_following, profileUser?.privacy_settings?.show_gist]);
+
+  useEffect(() => {
+    if (!isOwnProfile || !isAuthenticated || typeof fetchIncomingFollowRequests !== "function") {
+      setIncomingRequests([]);
+      return;
+    }
+    fetchIncomingFollowRequests({ page: 1, limit: 20 })
+      .then((res) => setIncomingRequests(res?.items || []))
+      .catch(() => setIncomingRequests([]));
+  }, [isOwnProfile, isAuthenticated]);
 
   async function handleToggleFollow() {
     if (!profileUser || isOwnProfile) return;
@@ -187,13 +210,22 @@ export default function ProfilePage() {
     try {
       const res = profileUser.is_following
         ? await unfollowUser(profileUser.id)
-        : await followUser(profileUser.id);
+        : profileUser.request_pending
+          ? await cancelFollowRequest(profileUser.id)
+          : await followUser(profileUser.id);
       setProfileUser((prev) =>
         prev
           ? {
               ...prev,
-              is_following: res.is_following,
-              stats: { ...(prev.stats || {}), followers_count: res.followers_count },
+              is_following: Boolean(res.is_following),
+              request_pending: Boolean(res.request_pending),
+              follow_status:
+                res.follow_status ||
+                (res.is_following ? "following" : res.request_pending ? "requested" : "none"),
+              stats:
+                typeof res.followers_count === "number"
+                  ? { ...(prev.stats || {}), followers_count: res.followers_count }
+                  : prev.stats,
             }
           : prev
       );
@@ -201,6 +233,31 @@ export default function ProfilePage() {
       setProfileError(err?.message || "Unable to update follow status.");
     } finally {
       setFollowBusy(false);
+    }
+  }
+
+  async function handleRespondFollowRequest(requester, decision) {
+    setRequestBusyId(requester.id);
+    try {
+      const res =
+        decision === "accept"
+          ? await acceptFollowRequest(requester.id)
+          : await declineFollowRequest(requester.id);
+      setIncomingRequests((prev) => prev.filter((item) => item.id !== requester.id));
+      if (decision === "accept" && typeof res?.followers_count === "number") {
+        setProfileUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                stats: { ...(prev.stats || {}), followers_count: res.followers_count },
+              }
+            : prev
+        );
+      }
+    } catch (err) {
+      setProfileError(err?.message || "Unable to update follow request.");
+    } finally {
+      setRequestBusyId("");
     }
   }
 
@@ -355,7 +412,8 @@ export default function ProfilePage() {
   const stats = profileUser?.stats || {};
   const reviewsCountDisplay =
     typeof stats.reviews_count === "number" ? stats.reviews_count : totalReviews;
-  const isPrivateProfile = profileUser?.profile_visibility === "private" && !isOwnProfile;
+  const isPrivateProfile =
+    profileUser?.profile_visibility === "private" && !isOwnProfile && !profileUser?.is_following;
   const gistBody =
     profileGist?.gist && typeof profileGist.gist === "object" ? profileGist.gist : profileGist;
   const gistReady =
@@ -395,11 +453,10 @@ export default function ProfilePage() {
                   Edit Profile
                 </button>
               ) : (
-                isAuthenticated &&
-                !isPrivateProfile && (
+                isAuthenticated && (
                   <button
                     type="button"
-                    className={`button ${profileUser?.is_following ? "button-secondary" : ""}`}
+                    className={`button ${profileUser?.is_following || profileUser?.request_pending ? "button-secondary" : ""}`}
                     disabled={followBusy}
                     onClick={handleToggleFollow}
                   >
@@ -407,7 +464,9 @@ export default function ProfilePage() {
                       ? "Updating..."
                       : profileUser?.is_following
                         ? "Following"
-                        : "Follow"}
+                        : profileUser?.request_pending
+                          ? "Requested"
+                          : "Follow"}
                   </button>
                 )
               )}
@@ -510,6 +569,54 @@ export default function ProfilePage() {
           </div>
         </div>
       </section>
+
+      {isOwnProfile && incomingRequests.length > 0 && (
+        <section className="card stack-sm" aria-label="Incoming follow requests">
+          <div className="section-header">
+            <div>
+              <h2>Follow Requests ({incomingRequests.length})</h2>
+              <p className="muted">People requesting to follow your private profile.</p>
+            </div>
+          </div>
+          <div className="friends-grid">
+            {incomingRequests.map((requester) => (
+              <div key={requester.id} className="friend-card-top">
+                <Link to={`/users/${requester.id}`} className="friend-identity">
+                  <div className="friend-avatar friend-avatar-fallback">
+                    {(requester.display_name || requester.username || "C")[0].toUpperCase()}
+                  </div>
+                  <div>
+                    <strong>{requester.display_name || requester.username}</strong>
+                    {requester.username && (
+                      <div className="muted" style={{ fontSize: "0.85rem" }}>
+                        @{requester.username}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+                <div className="row-actions" style={{ gap: "0.5rem" }}>
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={requestBusyId === requester.id}
+                    onClick={() => handleRespondFollowRequest(requester, "accept")}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={requestBusyId === requester.id}
+                    onClick={() => handleRespondFollowRequest(requester, "decline")}
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <nav className="profile-tabs" aria-label="Profile sections">
         <button

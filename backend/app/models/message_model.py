@@ -56,6 +56,37 @@ def ensure_message_indexes(db: Database[Any]) -> None:
     ensure_indexes_once(db, "messages_and_chat_events", _create)
 
 
+def format_message_preview(
+    *,
+    content: str = "",
+    attachments: list[dict[str, Any]] | None = None,
+    message_type: str = "text",
+    is_deleted: bool = False,
+) -> str:
+    """Return a clean semantic preview string for conversation sidebars."""
+    if is_deleted:
+        return "Message deleted"
+    if message_type == "poll":
+        return "Created a poll"
+
+    clean_content = sanitize_plain_text(str(content or ""), collapse_whitespace=True)[:120]
+    if clean_content:
+        return clean_content
+
+    atts = list(attachments or [])
+    if atts:
+        att_type = str(atts[0].get("type") or "").strip().lower()
+        if att_type == "movie":
+            return "Shared a movie"
+        if att_type == "tv":
+            return "Shared a TV show"
+        if att_type == "gif":
+            return "Sent a GIF"
+        return "Sent an attachment"
+
+    return ""
+
+
 def serialize_message(
     doc: dict[str, Any],
     *,
@@ -75,6 +106,8 @@ def serialize_message(
         "context_type": doc.get("context_type", "direct"),
         "sender_id": str(doc["sender_id"]),
         "sender": sender_summary,
+        "is_bot": bool(doc.get("is_bot", False)),
+        "bot_metadata": None if is_deleted else doc.get("bot_metadata"),
         "content": "" if is_deleted else str(doc.get("content") or ""),
         "message_type": doc.get("message_type", "text"),
         "attachments": [] if is_deleted else list(doc.get("attachments") or []),
@@ -101,6 +134,8 @@ def create_message_record(
     reply_to_id: ObjectId | None = None,
     message_type: str = "text",
     poll_id: ObjectId | None = None,
+    is_bot: bool = False,
+    bot_metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Persist a message document and update its parent conversation's last_message."""
     db = mongo.get_db()
@@ -108,7 +143,7 @@ def create_message_record(
 
     clean_content = sanitize_plain_text(str(content or ""), allow_newlines=True)[:MAX_MESSAGE_CONTENT_LENGTH]
     clean_attachments = list(attachments or [])
-    if not clean_content and not clean_attachments:
+    if not clean_content and not clean_attachments and not poll_id:
         raise ValidationError(
             message="Message must contain text or at least one attachment.",
             errors={"content": "Message cannot be empty."},
@@ -123,6 +158,8 @@ def create_message_record(
         "conversation_id": conversation_id,
         "context_type": context_type,
         "sender_id": sender_id,
+        "is_bot": bool(is_bot),
+        "bot_metadata": bot_metadata,
         "content": clean_content,
         "message_type": effective_type,
         "attachments": clean_attachments,
@@ -137,10 +174,11 @@ def create_message_record(
     res = db[MESSAGES_COLLECTION].insert_one(doc)
     doc["_id"] = res.inserted_id
 
-    preview = clean_content[:120]
-    if not preview and clean_attachments:
-        first = clean_attachments[0]
-        preview = f"[{first.get('type', 'attachment').upper()}] {first.get('title') or ''}".strip()[:120]
+    preview = format_message_preview(
+        content=clean_content,
+        attachments=clean_attachments,
+        message_type=effective_type,
+    )
 
     db[CONVERSATIONS_COLLECTION].update_one(
         {"_id": conversation_id},
@@ -220,6 +258,10 @@ def edit_message_record(
     )
     if not updated:
         raise NotFoundError(message="Message not found or already deleted.")
+    db[CONVERSATIONS_COLLECTION].update_one(
+        {"_id": conversation_id, "last_message.message_id": message_id},
+        {"$set": {"last_message.preview": clean_content[:120], "updated_at": now}},
+    )
     return updated
 
 
@@ -246,6 +288,10 @@ def soft_delete_message_record(
     )
     if not updated:
         raise NotFoundError(message="Message not found or already deleted.")
+    db[CONVERSATIONS_COLLECTION].update_one(
+        {"_id": conversation_id, "last_message.message_id": message_id},
+        {"$set": {"last_message.preview": "Message deleted", "updated_at": now}},
+    )
     return updated
 
 

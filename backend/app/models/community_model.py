@@ -92,6 +92,7 @@ def serialize_community(
         "icon": doc.get("icon", ""),
         "owner_id": str(doc["owner_id"]),
         "visibility": doc.get("visibility", "public"),
+        "cinebot_enabled": bool(doc.get("cinebot_enabled", True)),
         "member_count": max(0, int(doc.get("member_count") or 0)),
         "is_member": is_member,
         "my_role": my_role,

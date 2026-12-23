@@ -308,18 +308,38 @@ def test_social_follow_search_suggestions_and_privacy(db_app, monkeypatch):
     )
     assert self_res.status_code == 400
 
-    # Private user follow prevented
+    # Private user follow creates a pending follow request (Instagram-style)
     priv_follow = client_a.post(
         f"/api/users/{user_c['id']}/follow",
         headers={"X-CSRF-Token": csrf_a},
     )
-    assert priv_follow.status_code == 403
+    assert priv_follow.status_code == 201
+    priv_follow_data = priv_follow.get_json()["data"]
+    assert priv_follow_data["is_following"] is False
+    assert priv_follow_data["request_pending"] is True
+    assert priv_follow_data["follow_status"] == "requested"
 
-    # Compatibility endpoint blocks private profile (403) and unauthenticated access (401)
+    # Duplicate pending follow request prevented
+    dup_req = client_a.post(
+        f"/api/users/{user_c['id']}/follow",
+        headers={"X-CSRF-Token": csrf_a},
+    )
+    assert dup_req.status_code == 409
+
+    # Compatibility endpoint blocks unapproved private profile (403) and unauthenticated access (401)
     assert client_a.get(f"/api/users/{user_c['id']}/compatibility").status_code == 403
     assert db_app.test_client().get(f"/api/users/{user_b['id']}/compatibility").status_code == 401
 
-    # Search excludes private user and returns compatibility for Diya
+    # Cancel outgoing follow request
+    cancel_res = client_a.delete(
+        f"/api/users/{user_c['id']}/follow-request",
+        headers={"X-CSRF-Token": csrf_a},
+    )
+    assert cancel_res.status_code == 200
+    assert cancel_res.get_json()["data"]["request_pending"] is False
+    assert cancel_res.get_json()["data"]["follow_status"] == "none"
+
+    # Search excludes private user when query is empty, but allows finding private user by query with hidden compatibility
     search_res = client_a.get("/api/users/search?q=diya")
     assert search_res.status_code == 200
     search_items = search_res.get_json()["data"]["items"]
@@ -330,7 +350,10 @@ def test_social_follow_search_suggestions_and_privacy(db_app, monkeypatch):
 
     priv_search = client_a.get("/api/users/search?q=hidden_c")
     assert priv_search.status_code == 200
-    assert len(priv_search.get_json()["data"]["items"]) == 0
+    priv_items = priv_search.get_json()["data"]["items"]
+    assert len(priv_items) == 1
+    assert priv_items[0]["username"] == "hidden_c"
+    assert priv_items[0].get("compatibility") is None
 
     # Suggestions rank Diya before unfollowed users and exclude private C
     sugg_res = client_a.get("/api/users/suggestions")
@@ -374,3 +397,80 @@ def test_social_follow_search_suggestions_and_privacy(db_app, monkeypatch):
     )
     assert unfollow_res.status_code == 200
     assert unfollow_res.get_json()["data"]["followers_count"] == 0
+
+    # Private follow request: send -> decline -> resend -> accept -> unlocks followers list
+    req_again = client_a.post(
+        f"/api/users/{user_c['id']}/follow",
+        headers={"X-CSRF-Token": csrf_a},
+    )
+    assert req_again.status_code == 201
+    incoming_1 = client_c.get("/api/users/follow-requests/incoming")
+    assert incoming_1.status_code == 200
+    assert incoming_1.get_json()["data"]["total"] == 1
+    assert incoming_1.get_json()["data"]["items"][0]["username"] == "aarav_m"
+
+    decline_res = client_c.post(
+        f"/api/users/follow-requests/{user_a['id']}/decline",
+        headers={"X-CSRF-Token": csrf_c},
+    )
+    assert decline_res.status_code == 200
+    assert decline_res.get_json()["data"]["declined"] is True
+    assert client_c.get("/api/users/follow-requests/incoming").get_json()["data"]["total"] == 0
+
+    assert (
+        client_a.post(
+            f"/api/users/{user_c['id']}/follow",
+            headers={"X-CSRF-Token": csrf_a},
+        ).status_code
+        == 201
+    )
+    accept_res = client_c.post(
+        f"/api/users/follow-requests/{user_a['id']}/accept",
+        headers={"X-CSRF-Token": csrf_c},
+    )
+    assert accept_res.status_code == 200
+    assert accept_res.get_json()["data"]["accepted"] is True
+    assert accept_res.get_json()["data"]["followers_count"] == 1
+
+    # Approved follower can view private user's stats and followers list
+    prof_c = client_a.get(f"/api/users/{user_c['id']}").get_json()["data"]["user"]
+    assert prof_c["is_following"] is True
+    assert prof_c["follow_status"] == "following"
+    assert prof_c["stats"]["followers_count"] == 1
+    followers_c = client_a.get(f"/api/users/{user_c['id']}/followers")
+    assert followers_c.status_code == 200
+    assert followers_c.get_json()["data"]["total"] == 1
+
+    # Switching private -> public auto-accepts pending requests
+    assert (
+        client_b.post(
+            f"/api/users/{user_c['id']}/follow",
+            headers={"X-CSRF-Token": csrf_b},
+        ).status_code
+        == 201
+    )
+    assert (
+        client_c.patch(
+            "/api/users/privacy",
+            json={"profile_visibility": "public"},
+            headers={"X-CSRF-Token": csrf_c},
+        ).status_code
+        == 200
+    )
+    assert client_c.get("/api/users/follow-requests/incoming").get_json()["data"]["total"] == 0
+    prof_c_after_pub = client_b.get(f"/api/users/{user_c['id']}").get_json()["data"]["user"]
+    assert prof_c_after_pub["is_following"] is True
+    assert prof_c_after_pub["stats"]["followers_count"] == 2
+
+    # Switching public -> private preserves existing approved followers
+    assert (
+        client_c.patch(
+            "/api/users/privacy",
+            json={"profile_visibility": "private"},
+            headers={"X-CSRF-Token": csrf_c},
+        ).status_code
+        == 200
+    )
+    prof_c_after_priv = client_b.get(f"/api/users/{user_c['id']}").get_json()["data"]["user"]
+    assert prof_c_after_priv["is_following"] is True
+    assert prof_c_after_priv["stats"]["followers_count"] == 2

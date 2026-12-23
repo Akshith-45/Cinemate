@@ -6,7 +6,7 @@ from flask import Blueprint, Response, g, request, stream_with_context
 
 from app.middleware import require_auth
 from app.models import require_conversation_member
-from app.services import chat_service, poll_service, realtime_service
+from app.services import chat_service, cinebot_service, poll_service, realtime_service
 from app.utils.rate_limit import rate_limit
 from app.utils.responses import success_response
 from app.utils.validators import validate_json_body, validate_object_id
@@ -72,6 +72,96 @@ def get_conversation(conversation_id: str):
     """GET /api/chat/conversations/<conversation_id> - Get conversation details."""
     conv = chat_service.get_conversation_details(conversation_id, g.current_user_id)
     resp, status = success_response(data={"conversation": conv}, message="Conversation retrieved.", status_code=200)
+    return resp, status
+
+
+@chat_bp.get("/requests")
+@require_auth
+def list_requests():
+    """GET /api/chat/requests - List incoming and outgoing DM message requests."""
+    data = chat_service.list_message_requests(g.current_user_id)
+    resp, status = success_response(data=data, message="Message requests retrieved.", status_code=200)
+    return resp, status
+
+
+@chat_bp.post("/conversations/<conversation_id>/request/accept")
+@require_auth
+@rate_limit("chat_request_respond", default_max=40, default_window=60)
+def accept_request(conversation_id: str):
+    """POST /api/chat/conversations/<conversation_id>/request/accept - Accept DM request."""
+    conv = chat_service.respond_to_message_request(conversation_id, g.current_user_id, action="accept")
+    resp, status = success_response(data={"conversation": conv}, message="Message request accepted.", status_code=200)
+    return resp, status
+
+
+@chat_bp.post("/conversations/<conversation_id>/request/decline")
+@require_auth
+@rate_limit("chat_request_respond", default_max=40, default_window=60)
+def decline_request(conversation_id: str):
+    """POST /api/chat/conversations/<conversation_id>/request/decline - Decline DM request."""
+    conv = chat_service.respond_to_message_request(conversation_id, g.current_user_id, action="decline")
+    resp, status = success_response(data={"conversation": conv}, message="Message request declined.", status_code=200)
+    return resp, status
+
+
+@chat_bp.patch("/conversations/<conversation_id>")
+@require_auth
+def update_group(conversation_id: str):
+    """PATCH /api/chat/conversations/<conversation_id> - Update group settings."""
+    payload = validate_json_body(
+        request,
+        allowed_fields={"group_name", "group_icon", "cinebot_enabled"},
+    )
+    conv = chat_service.update_group_conversation(conversation_id, g.current_user_id, payload)
+    resp, status = success_response(data={"conversation": conv}, message="Group updated.", status_code=200)
+    return resp, status
+
+
+@chat_bp.patch("/conversations/<conversation_id>/members/<target_user_id>")
+@require_auth
+def update_group_member_role(conversation_id: str, target_user_id: str):
+    """PATCH /api/chat/conversations/<conversation_id>/members/<target_user_id> - Update role."""
+    payload = validate_json_body(request, required_fields={"role"}, allowed_fields={"role"})
+    data = chat_service.update_group_member_role(
+        conversation_id,
+        g.current_user_id,
+        target_user_id,
+        role=payload["role"],
+    )
+    resp, status = success_response(data=data, message="Member role updated.", status_code=200)
+    return resp, status
+
+
+@chat_bp.post("/conversations/<conversation_id>/cinebot")
+@require_auth
+@rate_limit("chat_cinebot", default_max=30, default_window=60)
+def invoke_cinebot(conversation_id: str):
+    """POST /api/chat/conversations/<conversation_id>/cinebot - Invoke CineBot action."""
+    payload = validate_json_body(
+        request,
+        required_fields={"command"},
+        allowed_fields={"command", "arg", "option_index"},
+    )
+    cmd = str(payload["command"]).strip().lower()
+    if cmd == "quiz_answer":
+        data = cinebot_service.answer_cinebot_quiz(
+            conversation_id,
+            g.current_user_id,
+            option_index=int(payload.get("option_index", -1)),
+        )
+        resp, status = success_response(data=data, message="Quiz answer recorded.", status_code=200)
+        return resp, status
+
+    conv_doc, _ = require_conversation_member(conversation_id, g.current_user_id)
+    from bson import ObjectId
+
+    msg = cinebot_service.run_cinebot_command(
+        conv_doc,
+        actor_oid=ObjectId(str(g.current_user_id)),
+        command=cmd,
+        arg=str(payload.get("arg") or ""),
+    )
+    resp, status = success_response(data={"message": msg}, message="CineBot responded.", status_code=201)
     return resp, status
 
 

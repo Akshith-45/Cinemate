@@ -4,11 +4,12 @@ import { Link } from "react-router-dom";
 function NavigationRail({
   activeSection = "dm",
   onSelectSection,
-  totalUnread = 0,
-  joinedCommunities = [],
-  activeCommunityId = "",
-  onSelectCommunity,
+  dmUnread = 0,
+  groupUnread = 0,
+  pendingRequestsCount = 0,
 }) {
+  const dmBadge = dmUnread + pendingRequestsCount;
+
   return (
     <nav className="cm-nav-rail" aria-label="Communication navigation">
       <Link to="/" className="cm-rail-item" title="CineMate Home" aria-label="CineMate Home">
@@ -25,9 +26,24 @@ function NavigationRail({
         aria-label="Direct Messages"
       >
         <span className="cm-rail-icon">DM</span>
-        {totalUnread > 0 && (
-          <span className="cm-rail-badge" aria-label={`${totalUnread} unread messages`}>
-            {totalUnread > 99 ? "99+" : totalUnread}
+        {dmBadge > 0 && (
+          <span className="cm-rail-badge" aria-label={`${dmBadge} unread direct messages`}>
+            {dmBadge > 99 ? "99+" : dmBadge}
+          </span>
+        )}
+      </button>
+
+      <button
+        type="button"
+        className={`cm-rail-item ${activeSection === "groups" ? "is-active" : ""}`}
+        onClick={() => onSelectSection?.("groups")}
+        title="Groups"
+        aria-label="Groups"
+      >
+        <span className="cm-rail-icon">GP</span>
+        {groupUnread > 0 && (
+          <span className="cm-rail-badge" aria-label={`${groupUnread} unread group messages`}>
+            {groupUnread > 99 ? "99+" : groupUnread}
           </span>
         )}
       </button>
@@ -41,48 +57,6 @@ function NavigationRail({
       >
         <span className="cm-rail-icon">#</span>
       </button>
-
-      {joinedCommunities.length > 0 && (
-        <div className="cm-rail-communities" aria-label="Joined communities">
-          {joinedCommunities.map((comm) => (
-            <button
-              key={comm.id}
-              type="button"
-              className={`cm-rail-item ${
-                activeSection === "community" && String(activeCommunityId) === String(comm.id)
-                  ? "is-active"
-                  : ""
-              }`}
-              onClick={() => onSelectCommunity?.(comm.id)}
-              title={comm.name}
-              aria-label={comm.name}
-            >
-              <span className="cm-rail-icon">{comm.icon || comm.name?.slice(0, 2)?.toUpperCase()}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="cm-rail-footer">
-        <button
-          type="button"
-          className={`cm-rail-item cm-rail-action ${activeSection === "discover-communities" ? "is-active" : ""}`}
-          onClick={() => onSelectSection?.("discover-communities")}
-          title="Discover Communities"
-          aria-label="Discover Communities"
-        >
-          <span className="cm-rail-icon">+</span>
-        </button>
-        <button
-          type="button"
-          className={`cm-rail-item cm-rail-action ${activeSection === "create-community" ? "is-active" : ""}`}
-          onClick={() => onSelectSection?.("create-community")}
-          title="Create Community"
-          aria-label="Create Community"
-        >
-          <span className="cm-rail-icon">★</span>
-        </button>
-      </div>
     </nav>
   );
 }

@@ -30,6 +30,32 @@ export function unfollowUser(targetUserId) {
   }).then(unwrap);
 }
 
+export function cancelFollowRequest(targetUserId) {
+  return apiRequest(`/users/${encodeURIComponent(targetUserId)}/follow-request`, {
+    method: "DELETE",
+  }).then(unwrap);
+}
+
+export function fetchIncomingFollowRequests({ page = 1, limit = 20 } = {}) {
+  const qs = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  return apiRequest(`/users/follow-requests/incoming?${qs.toString()}`).then(unwrap);
+}
+
+export function acceptFollowRequest(requesterId) {
+  return apiRequest(`/users/follow-requests/${encodeURIComponent(requesterId)}/accept`, {
+    method: "POST",
+  }).then(unwrap);
+}
+
+export function declineFollowRequest(requesterId) {
+  return apiRequest(`/users/follow-requests/${encodeURIComponent(requesterId)}/decline`, {
+    method: "POST",
+  }).then(unwrap);
+}
+
 export function fetchUserFollowers(userId, { page = 1, limit = 20 } = {}, options = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   return apiRequest(`/users/${encodeURIComponent(userId)}/followers?${params.toString()}`, {

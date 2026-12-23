@@ -306,6 +306,13 @@ def update_privacy(user_id: ObjectId | str, payload: dict[str, Any]) -> dict[str
     )
     if not updated:
         raise NotFoundError(message="User not found.", code="USER_NOT_FOUND")
+    if merged_privacy.get("profile_visibility") == "public":
+        try:
+            from app.models import auto_accept_pending_requests_for_target
+
+            auto_accept_pending_requests_for_target(oid)
+        except Exception:
+            pass
     return serialize_user(updated, include_private=True)
 
 

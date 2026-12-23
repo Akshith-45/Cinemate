@@ -75,7 +75,7 @@ def create_poll_in_conversation(
         poll_id=poll_doc["_id"],
     )
     authors = fetch_authors_by_ids([uid])
-    sender_summary = build_safe_author_summary(authors.get(uid))
+    sender_summary = build_safe_author_summary(authors.get(str(uid)))
     serialized_poll = serialize_poll(poll_doc)
     serialized_msg = serialize_message(msg_doc, sender_summary=sender_summary, poll=serialized_poll)
 

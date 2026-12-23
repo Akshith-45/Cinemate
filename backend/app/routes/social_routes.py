@@ -63,11 +63,66 @@ def follow_user(target_user_id: str):
 @require_auth
 @rate_limit("users_follow", default_max=40, default_window=60)
 def unfollow_user(target_user_id: str):
-    """DELETE /api/users/<target_user_id>/follow - Unfollow a user."""
+    """DELETE /api/users/<target_user_id>/follow - Unfollow a user or cancel pending request."""
     data = social_service.unfollow_user(g.current_user_id, target_user_id)
     return success_response(
         data=data,
         message="User unfollowed.",
+        status_code=200,
+    )
+
+
+@social_bp.delete("/<target_user_id>/follow-request")
+@require_auth
+@rate_limit("users_follow", default_max=40, default_window=60)
+def cancel_follow_request(target_user_id: str):
+    """DELETE /api/users/<target_user_id>/follow-request - Cancel outgoing follow request."""
+    data = social_service.unfollow_user(g.current_user_id, target_user_id)
+    return success_response(
+        data=data,
+        message="Follow request cancelled.",
+        status_code=200,
+    )
+
+
+@social_bp.get("/follow-requests/incoming")
+@require_auth
+def list_incoming_follow_requests():
+    """GET /api/users/follow-requests/incoming - List pending incoming follow requests."""
+    data = social_service.list_incoming_follow_requests(
+        g.current_user_id,
+        page=request.args.get("page", 1),
+        limit=request.args.get("limit", 20),
+    )
+    return success_response(
+        data=data,
+        message="Incoming follow requests retrieved.",
+        status_code=200,
+    )
+
+
+@social_bp.post("/follow-requests/<requester_id>/accept")
+@require_auth
+@rate_limit("users_follow", default_max=40, default_window=60)
+def accept_follow_request(requester_id: str):
+    """POST /api/users/follow-requests/<requester_id>/accept - Accept incoming follow request."""
+    data = social_service.accept_follow_request(g.current_user_id, requester_id)
+    return success_response(
+        data=data,
+        message="Follow request accepted.",
+        status_code=200,
+    )
+
+
+@social_bp.post("/follow-requests/<requester_id>/decline")
+@require_auth
+@rate_limit("users_follow", default_max=40, default_window=60)
+def decline_follow_request(requester_id: str):
+    """POST /api/users/follow-requests/<requester_id>/decline - Decline incoming follow request."""
+    data = social_service.decline_follow_request(g.current_user_id, requester_id)
+    return success_response(
+        data=data,
+        message="Follow request declined.",
         status_code=200,
     )
 

@@ -4854,6 +4854,64 @@ main > section,
   color: var(--cm-muted);
 }
 
+.cm-share-modal-backdrop {
+  z-index: 1000;
+}
+
+.cm-request-card {
+  padding: 0.6rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--cm-border);
+  background: rgba(16, 50, 66, 0.55);
+  margin: 0.25rem 0.5rem;
+}
+
+.cm-request-banner {
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(184, 216, 221, 0.24);
+  background: rgba(16, 50, 66, 0.85);
+  font-size: 0.84rem;
+  margin-bottom: 0.45rem;
+}
+
+.cm-cinebot-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0 0.4rem;
+}
+
+.cm-msg-bubble.is-bot {
+  border-color: rgba(124, 198, 214, 0.38);
+  background: linear-gradient(135deg, rgba(16, 50, 66, 0.92), rgba(22, 68, 88, 0.92));
+}
+
+.cm-bot-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(124, 198, 214, 0.22);
+  color: var(--cm-accent-light);
+}
+
+.cm-msg-handle {
+  font-size: 0.72rem;
+  color: var(--cm-muted);
+}
+
+.cm-bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
 /* CineMate Final Design System & Feature Modules */
 .filters-grid {
   grid-template-columns: 2fr repeat(4, minmax(120px, 1fr));
@@ -7843,4 +7901,62 @@ main > section,
   justify-content: space-between;
   font-size: 0.72rem;
   color: var(--cm-muted);
+}
+
+.cm-share-modal-backdrop {
+  z-index: 1000;
+}
+
+.cm-request-card {
+  padding: 0.6rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--cm-border);
+  background: rgba(16, 50, 66, 0.55);
+  margin: 0.25rem 0.5rem;
+}
+
+.cm-request-banner {
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(184, 216, 221, 0.24);
+  background: rgba(16, 50, 66, 0.85);
+  font-size: 0.84rem;
+  margin-bottom: 0.45rem;
+}
+
+.cm-cinebot-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0 0.4rem;
+}
+
+.cm-msg-bubble.is-bot {
+  border-color: rgba(124, 198, 214, 0.38);
+  background: linear-gradient(135deg, rgba(16, 50, 66, 0.92), rgba(22, 68, 88, 0.92));
+}
+
+.cm-bot-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: rgba(124, 198, 214, 0.22);
+  color: var(--cm-accent-light);
+}
+
+.cm-msg-handle {
+  font-size: 0.72rem;
+  color: var(--cm-muted);
+}
+
+.cm-bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
 }

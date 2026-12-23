@@ -61,7 +61,7 @@ def get_community(community_id: str):
 def update_community(community_id: str):
     payload = validate_json_body(
         request,
-        allowed_fields={"name", "description", "icon", "visibility"},
+        allowed_fields={"name", "description", "icon", "visibility", "cinebot_enabled"},
     )
     comm = community_service.update_community(community_id, g.current_user_id, payload)
     return success_response(data={"community": comm}, message="Community updated.", status_code=200)

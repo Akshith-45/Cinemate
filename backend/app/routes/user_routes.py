@@ -179,10 +179,15 @@ def get_user_profile_by_id(user_id: str):
     visibility = str(
         (target_doc.get("privacy_settings") or {}).get("profile_visibility", "public")
     )
-    if is_owner or visibility == "public" or (visibility == "followers" and is_following):
+    if is_owner or visibility == "public" or is_following:
         _attach_profile_stats(payload, target_doc, include_reviews_count=can_view_reviews)
     if not is_owner:
+        from app.models import get_follow_request_status
+
+        req_pending = False if is_following else get_follow_request_status(g.current_user_id, target_doc["_id"]) == "pending"
         payload["is_following"] = is_following
+        payload["request_pending"] = req_pending
+        payload["follow_status"] = "following" if is_following else ("requested" if req_pending else "none")
     return success_response(
         data={"user": payload},
         message="User profile retrieved.",

@@ -20,6 +20,10 @@ const mocks = vi.hoisted(() => ({
   searchUsers: vi.fn(),
   followUser: vi.fn(),
   unfollowUser: vi.fn(),
+  cancelFollowRequest: vi.fn(),
+  fetchIncomingFollowRequests: vi.fn(),
+  acceptFollowRequest: vi.fn(),
+  declineFollowRequest: vi.fn(),
   fetchMediaActivity: vi.fn(),
   fetchMediaReviews: vi.fn(),
 }));
@@ -51,6 +55,10 @@ vi.mock("./api/socialApi", () => ({
   searchUsers: mocks.searchUsers,
   followUser: mocks.followUser,
   unfollowUser: mocks.unfollowUser,
+  cancelFollowRequest: mocks.cancelFollowRequest,
+  fetchIncomingFollowRequests: mocks.fetchIncomingFollowRequests,
+  acceptFollowRequest: mocks.acceptFollowRequest,
+  declineFollowRequest: mocks.declineFollowRequest,
 }));
 
 vi.mock("./api/activityApi", () => ({
@@ -218,6 +226,69 @@ describe("Phase 4.3 Collections & Social Networking", () => {
       expect(mocks.followUser).toHaveBeenCalledWith("u2");
     });
     expect(await screen.findByRole("button", { name: "Following" })).toBeTruthy();
+  });
+
+  it("supports Instagram-style private follow requests, cancel, accept, and decline on FriendsPage", async () => {
+    mocks.fetchFriendSuggestions.mockResolvedValue({ items: [] });
+    mocks.fetchIncomingFollowRequests.mockResolvedValue({
+      items: [
+        {
+          id: "u9",
+          username: "mira_p",
+          display_name: "Mira Patel",
+          is_following: false,
+          request_pending: false,
+        },
+      ],
+    });
+    mocks.searchUsers.mockResolvedValue({
+      items: [
+        {
+          id: "u3",
+          username: "hidden_c",
+          display_name: "Private User",
+          profile_visibility: "private",
+          is_following: false,
+          request_pending: false,
+          follow_status: "none",
+        },
+      ],
+      has_next: false,
+    });
+    mocks.followUser.mockResolvedValue({
+      target_user_id: "u3",
+      is_following: false,
+      request_pending: true,
+      follow_status: "requested",
+    });
+    mocks.cancelFollowRequest.mockResolvedValue({
+      target_user_id: "u3",
+      is_following: false,
+      request_pending: false,
+      follow_status: "none",
+    });
+    mocks.acceptFollowRequest.mockResolvedValue({ requester_id: "u9", accepted: true });
+
+    render(
+      <MemoryRouter>
+        <FriendsPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Follow Requests (1)")).toBeTruthy();
+    expect(screen.getByText("Private account · Follow to view stats")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Follow" }));
+    await waitFor(() => expect(mocks.followUser).toHaveBeenCalledWith("u3"));
+    expect(await screen.findByRole("button", { name: "Requested" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Requested" }));
+    await waitFor(() => expect(mocks.cancelFollowRequest).toHaveBeenCalledWith("u3"));
+    expect(await screen.findByRole("button", { name: "Follow" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(mocks.acceptFollowRequest).toHaveBeenCalledWith("u9"));
+    await waitFor(() => expect(screen.queryByText("Follow Requests (1)")).toBeNull());
   });
 
   it("disables watched/review for upcoming titles while allowing watchlist and collection", async () => {

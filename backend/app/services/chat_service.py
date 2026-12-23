@@ -23,14 +23,17 @@ from app.models import (
     list_messages_paginated,
     remove_member_from_group_record,
     require_conversation_member,
+    respond_to_direct_request_record,
     serialize_conversation,
     serialize_message,
     soft_delete_message_record,
     toggle_message_reaction_record,
+    update_group_conversation_record,
+    update_group_member_role_record,
     update_member_read_state_record,
     upsert_direct_conversation_record,
 )
-from app.services import notification_service
+from app.services import cinebot_service, notification_service
 from app.services.attachment_service import validate_attachments
 from app.services.realtime_service import is_user_online, publish_chat_event, update_presence
 from app.services.review_service import build_safe_author_summary, fetch_authors_by_ids
@@ -80,13 +83,23 @@ def _safe_user_summary(author_doc: dict[str, Any] | None, *, fallback_id: str) -
     }
 
 
+def _ensure_direct_messaging_allowed(conv_doc: dict[str, Any]) -> None:
+    if conv_doc.get("conversation_type") != "direct":
+        return
+    status = conv_doc.get("request_status") or "accepted"
+    if status == "pending":
+        raise AuthorizationError(message="Message request must be accepted before sending messages.")
+    if status == "declined":
+        raise AuthorizationError(message="This message request was declined.")
+
+
 def _build_participant_summaries(
     participant_oids: list[ObjectId],
-    authors_map: dict[ObjectId, dict[str, Any]],
+    authors_map: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     summaries: list[dict[str, Any]] = []
     for pid in participant_oids:
-        summary = _safe_user_summary(authors_map.get(pid), fallback_id=str(pid))
+        summary = _safe_user_summary(authors_map.get(str(pid)), fallback_id=str(pid))
         summary["online"] = is_user_online(pid)
         summaries.append(summary)
     return summaries
@@ -108,12 +121,34 @@ def create_or_get_direct_conversation(
     authors = fetch_authors_by_ids([actor_oid, target_oid])
     participants = _build_participant_summaries(conv_doc.get("participant_ids") or [], authors)
     unread = _count_unread(conv_doc["_id"], actor_oid, member_doc)
-    return serialize_conversation(
+    serialized = serialize_conversation(
         conv_doc,
         member_doc=member_doc,
         unread_count=unread,
         participants=participants,
-    ), created
+    )
+    if created and serialized.get("request_status") == "pending":
+        try:
+            actor_summary = _safe_user_summary(authors.get(str(actor_oid)), fallback_id=str(actor_oid))
+            actor_name = actor_summary.get("display_name") or actor_summary.get("username") or "Someone"
+            notification_service.create_notification(
+                recipient_id=target_oid,
+                sender_id=actor_oid,
+                notification_type="message_request",
+                related_resource_id=str(conv_doc["_id"]),
+                related_resource_type="conversation",
+                message=f"{actor_name} sent you a message request",
+                metadata={"conversation_id": str(conv_doc["_id"])},
+            )
+        except Exception:
+            pass
+        publish_chat_event(
+            conv_doc["_id"],
+            "conversation.request_updated",
+            {"conversation": serialized},
+            actor_id=actor_oid,
+        )
+    return serialized, created
 
 
 def create_group_conversation(
@@ -294,6 +329,7 @@ def send_message(
     """Persist a message with validated attachments and broadcast via realtime service."""
     sender_oid = _coerce_oid(sender_id, "sender_id")
     conv_doc, _ = require_conversation_member(conversation_id, sender_oid)
+    _ensure_direct_messaging_allowed(conv_doc)
     update_presence(sender_oid, online=True)
 
     validated_attachments = validate_attachments(attachments)
@@ -314,7 +350,7 @@ def send_message(
     update_member_read_state_record(conv_doc["_id"], sender_oid, last_read_message_id=msg_doc["_id"])
 
     authors = fetch_authors_by_ids([sender_oid])
-    sender_summary = _safe_user_summary(authors.get(sender_oid), fallback_id=str(sender_oid))
+    sender_summary = _safe_user_summary(authors.get(str(sender_oid)), fallback_id=str(sender_oid))
     serialized = serialize_message(msg_doc, sender_summary=sender_summary)
 
     publish_chat_event(
@@ -348,6 +384,16 @@ def send_message(
     except Exception:
         pass
 
+    # Optional CineBot trigger in Groups and Communities only (never DMs)
+    try:
+        cinebot_service.maybe_handle_message(
+            conv_doc,
+            actor_oid=sender_oid,
+            content=content or "",
+        )
+    except Exception:
+        pass
+
     return serialized
 
 
@@ -377,7 +423,11 @@ def list_conversation_messages(
     items = [
         serialize_message(
             d,
-            sender_summary=_safe_user_summary(authors.get(d["sender_id"]), fallback_id=str(d["sender_id"])),
+            sender_summary=(
+                dict(cinebot_service.CINEBOT_SENDER_SUMMARY)
+                if d.get("is_bot")
+                else _safe_user_summary(authors.get(str(d["sender_id"])), fallback_id=str(d["sender_id"]))
+            ),
             poll=polls_by_id.get(d.get("poll_id")) if d.get("poll_id") else None,
         )
         for d in docs
@@ -399,6 +449,7 @@ def edit_message(
     """Edit a message (sender only) and broadcast update event."""
     uid = _coerce_oid(user_id, "user_id")
     conv_doc, _ = require_conversation_member(conversation_id, uid)
+    _ensure_direct_messaging_allowed(conv_doc)
     existing = get_message_by_id(conv_doc["_id"], message_id)
     if existing["sender_id"] != uid:
         raise AuthorizationError(message="You can only edit your own messages.")
@@ -407,7 +458,7 @@ def edit_message(
     authors = fetch_authors_by_ids([uid])
     serialized = serialize_message(
         updated,
-        sender_summary=_safe_user_summary(authors.get(uid), fallback_id=str(uid)),
+        sender_summary=_safe_user_summary(authors.get(str(uid)), fallback_id=str(uid)),
     )
     publish_chat_event(conv_doc["_id"], "message.updated", {"message": serialized}, actor_id=uid)
     return serialized
@@ -447,6 +498,7 @@ def toggle_message_reaction(
     """Toggle an emoji reaction on a message and broadcast realtime event."""
     uid = _coerce_oid(user_id, "user_id")
     conv_doc, _ = require_conversation_member(conversation_id, uid)
+    _ensure_direct_messaging_allowed(conv_doc)
     msg_oid = _coerce_oid(message_id, "message_id")
     updated, added = toggle_message_reaction_record(
         conv_doc["_id"],
@@ -457,7 +509,7 @@ def toggle_message_reaction(
     authors = fetch_authors_by_ids([updated["sender_id"]])
     serialized = serialize_message(
         updated,
-        sender_summary=_safe_user_summary(authors.get(updated["sender_id"]), fallback_id=str(updated["sender_id"])),
+        sender_summary=_safe_user_summary(authors.get(str(updated["sender_id"])), fallback_id=str(updated["sender_id"])),
     )
     publish_chat_event(
         conv_doc["_id"],
@@ -542,3 +594,153 @@ def list_authorized_conversation_ids(user_id: ObjectId | str) -> list[ObjectId]:
         )
         authorized.extend(r["_id"] for r in channel_rows)
     return authorized
+
+
+def list_message_requests(user_id: ObjectId | str) -> dict[str, Any]:
+    """Return incoming pending and outgoing pending/declined DM requests for a user."""
+    uid = _coerce_oid(user_id, "user_id")
+    db = mongo.get_db()
+    ensure_conversation_indexes(db)
+
+    rows = list(
+        db[CONVERSATIONS_COLLECTION]
+        .find(
+            {
+                "conversation_type": "direct",
+                "participant_ids": uid,
+                "request_status": {"$in": ["pending", "declined"]},
+            }
+        )
+        .sort([("requested_at", DESCENDING), ("created_at", DESCENDING)])
+        .limit(50)
+    )
+    conv_ids = [d["_id"] for d in rows]
+    member_rows = list(
+        db[CONVERSATION_MEMBERS_COLLECTION].find({"conversation_id": {"$in": conv_ids}, "user_id": uid})
+    )
+    members_by_conv = {m["conversation_id"]: m for m in member_rows}
+    all_pids: list[ObjectId] = []
+    for d in rows:
+        all_pids.extend(d.get("participant_ids") or [])
+    authors = fetch_authors_by_ids(all_pids) if all_pids else {}
+
+    incoming: list[dict[str, Any]] = []
+    outgoing: list[dict[str, Any]] = []
+    for d in rows:
+        m = members_by_conv.get(d["_id"])
+        participants = _build_participant_summaries(d.get("participant_ids") or [], authors)
+        serialized = serialize_conversation(d, member_doc=m, unread_count=0, participants=participants)
+        status = d.get("request_status")
+        if d.get("recipient_id") == uid and status == "pending":
+            incoming.append(serialized)
+        elif d.get("requester_id") == uid:
+            outgoing.append(serialized)
+
+    return {"incoming": incoming, "outgoing": outgoing}
+
+
+def respond_to_message_request(
+    conversation_id: ObjectId | str,
+    user_id: ObjectId | str,
+    *,
+    action: str,
+) -> dict[str, Any]:
+    """Accept or decline a pending DM request (recipient only)."""
+    uid = _coerce_oid(user_id, "user_id")
+    conv_doc, member_doc = require_conversation_member(conversation_id, uid)
+    if conv_doc.get("conversation_type") != "direct":
+        raise ValidationError(message="Message requests apply only to direct conversations.")
+    if conv_doc.get("recipient_id") != uid:
+        raise AuthorizationError(message="Only the recipient can respond to this message request.")
+
+    updated = respond_to_direct_request_record(conv_doc["_id"], action=action)
+    all_pids = updated.get("participant_ids") or []
+    authors = fetch_authors_by_ids(all_pids)
+    participants = _build_participant_summaries(all_pids, authors)
+    serialized = serialize_conversation(
+        updated,
+        member_doc=member_doc,
+        unread_count=_count_unread(updated["_id"], uid, member_doc),
+        participants=participants,
+    )
+
+    if action == "accept" and updated.get("requester_id"):
+        try:
+            actor_summary = _safe_user_summary(authors.get(str(uid)), fallback_id=str(uid))
+            actor_name = actor_summary.get("display_name") or actor_summary.get("username") or "Someone"
+            notification_service.create_notification(
+                recipient_id=updated["requester_id"],
+                sender_id=uid,
+                notification_type="message_request_accepted",
+                related_resource_id=str(updated["_id"]),
+                related_resource_type="conversation",
+                message=f"{actor_name} accepted your message request",
+                metadata={"conversation_id": str(updated["_id"])},
+            )
+        except Exception:
+            pass
+
+    publish_chat_event(
+        updated["_id"],
+        "conversation.request_updated",
+        {"conversation": serialized},
+        actor_id=uid,
+    )
+    return serialized
+
+
+def update_group_conversation(
+    conversation_id: ObjectId | str,
+    actor_id: ObjectId | str,
+    updates: dict[str, Any],
+) -> dict[str, Any]:
+    """Update group name, icon, or CineBot setting (owner/admin only)."""
+    actor_oid = _coerce_oid(actor_id, "actor_id")
+    conv_doc, member_doc = require_conversation_member(conversation_id, actor_oid)
+    if conv_doc.get("conversation_type") != "group":
+        raise ValidationError(message="Only group conversations can be updated here.")
+    if member_doc.get("role") not in {"owner", "admin"}:
+        raise AuthorizationError(message="Only group admins can update group settings.")
+
+    updated = update_group_conversation_record(
+        conv_doc["_id"],
+        group_name=updates.get("group_name") if "group_name" in updates else None,
+        group_icon=updates.get("group_icon") if "group_icon" in updates else None,
+        cinebot_enabled=updates.get("cinebot_enabled") if "cinebot_enabled" in updates else None,
+    )
+    details = get_conversation_details(updated["_id"], actor_oid)
+    publish_chat_event(
+        updated["_id"],
+        "conversation.updated",
+        {"conversation": details},
+        actor_id=actor_oid,
+    )
+    return details
+
+
+def update_group_member_role(
+    conversation_id: ObjectId | str,
+    actor_id: ObjectId | str,
+    target_user_id: ObjectId | str,
+    *,
+    role: str,
+) -> dict[str, Any]:
+    """Promote or demote a group member (owner only)."""
+    actor_oid = _coerce_oid(actor_id, "actor_id")
+    target_oid = _coerce_oid(target_user_id, "target_user_id")
+    conv_doc, member_doc = require_conversation_member(conversation_id, actor_oid)
+    if conv_doc.get("conversation_type") != "group":
+        raise ValidationError(message="Member roles apply only to group conversations.")
+    if member_doc.get("role") != "owner":
+        raise AuthorizationError(message="Only the group creator can manage member roles.")
+    if target_oid == actor_oid:
+        raise ValidationError(message="Group owner cannot change their own role.")
+    if target_oid not in set(conv_doc.get("participant_ids") or []):
+        raise NotFoundError(message="User is not a member of this group.")
+
+    updated_member = update_group_member_role_record(conv_doc["_id"], target_oid, role)
+    return {
+        "conversation_id": str(conv_doc["_id"]),
+        "user_id": str(target_oid),
+        "role": updated_member.get("role", "member"),
+    }
