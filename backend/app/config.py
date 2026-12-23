@@ -66,6 +66,7 @@ class BaseConfig:
     MONGO_SOCKET_TIMEOUT_MS: int = int(os.getenv("MONGO_SOCKET_TIMEOUT_MS", "10000"))
 
     FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:5173") or "http://localhost:5173"
+    CORS_ALLOWED_ORIGINS: str = os.getenv("CORS_ALLOWED_ORIGINS", "") or ""
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO").upper()
 
     # Request & upload limits
@@ -193,6 +194,7 @@ class BaseConfig:
                 os.getenv("MONGO_SERVER_SELECTION_TIMEOUT_MS", "5000")
             ),
             "FRONTEND_URL": os.getenv("FRONTEND_URL", "http://localhost:5173") or "http://localhost:5173",
+            "CORS_ALLOWED_ORIGINS": os.getenv("CORS_ALLOWED_ORIGINS", "") or "",
             "LOG_LEVEL": os.getenv("LOG_LEVEL", "INFO").upper(),
             "MAX_CONTENT_LENGTH": int(os.getenv("MAX_CONTENT_LENGTH", str(6 * 1024 * 1024))),
             "MAX_PROFILE_IMAGE_BYTES": int(os.getenv("MAX_PROFILE_IMAGE_BYTES", str(5 * 1024 * 1024))),

@@ -73,3 +73,62 @@ def test_cors_allows_configured_frontend_origin_and_blocks_unknown_origin(client
     )
     assert blocked_resp.status_code == 200
     assert blocked_resp.headers.get("Access-Control-Allow-Origin") is None
+
+
+def test_cors_allows_raid_and_legacy_vercel_origins_with_preflight(monkeypatch):
+    from app.services import recommendation_service, tmdb_service
+
+    app = create_app(
+        "testing",
+        config_overrides={
+            "FRONTEND_URL": "https://cinemate-opal-xi.vercel.app",
+            "CORS_ALLOWED_ORIGINS": "https://custom-preview.vercel.app, *",
+        },
+        load_env=False,
+    )
+    test_client = app.test_client()
+
+    monkeypatch.setattr(
+        recommendation_service,
+        "get_theatrical_spotlight",
+        lambda **_kwargs: {"movies": [{"id": 1, "title": "Test Film"}], "total_results": 1},
+    )
+    monkeypatch.setattr(
+        tmdb_service,
+        "get_trending",
+        lambda **_kwargs: {"results": [{"id": 2, "title": "Trending Film"}], "total_results": 1},
+    )
+
+    for origin in (
+        "https://raid-movies.vercel.app",
+        "https://cinemate-opal-xi.vercel.app",
+        "https://custom-preview.vercel.app",
+    ):
+        for path in ("/api/catalog/theatrical-spotlight", "/api/movies/trending"):
+            preflight = test_client.options(
+                path,
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "Content-Type, X-CSRF-Token",
+                },
+            )
+            assert preflight.status_code in (200, 204)
+            assert preflight.headers.get("Access-Control-Allow-Origin") == origin
+            assert preflight.headers.get("Access-Control-Allow-Origin") != "*"
+            assert preflight.headers.get("Access-Control-Allow-Credentials") == "true"
+
+            resp = test_client.get(path, headers={"Origin": origin})
+            assert resp.status_code == 200
+            assert resp.headers.get("Access-Control-Allow-Origin") == origin
+            assert resp.headers.get("Access-Control-Allow-Credentials") == "true"
+
+    # Wildcard origin must never be echoed or allowed with credentials
+    evil_preflight = test_client.options(
+        "/api/catalog/theatrical-spotlight",
+        headers={
+            "Origin": "https://evil.example.com",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert evil_preflight.headers.get("Access-Control-Allow-Origin") is None

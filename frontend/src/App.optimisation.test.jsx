@@ -801,4 +801,17 @@ describe("CineMate Frontend API Optimisation & Where to Watch", () => {
       expect(container.querySelectorAll(".provider-logo-fallback")).toHaveLength(2);
     });
   });
+
+  it("uses 25s cold-start timeout for trending and theatrical spotlight requests", async () => {
+    const { fetchMock } = makeDefaultFetchMock();
+    globalThis.fetch = fetchMock;
+    const timeoutSpy = vi.spyOn(window, "setTimeout");
+
+    const { fetchTrending, fetchTheatricalSpotlight } = await import("./api/movieApi");
+    await fetchTrending({ media_type: "movie", time_window: "day", page: 1 });
+    await fetchTheatricalSpotlight({ region: "IN" });
+
+    const recordedDelays = timeoutSpy.mock.calls.map((c) => c[1]);
+    expect(recordedDelays.filter((ms) => ms === 25000).length).toBeGreaterThanOrEqual(2);
+  });
 });

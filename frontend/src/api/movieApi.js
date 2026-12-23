@@ -106,7 +106,10 @@ export async function searchMulti({ query, page, language, region } = {}, option
 export async function fetchTrending({ media_type, time_window, page, language } = {}, options = {}) {
   const res = await cachedMovieRequest(
     `/movies/trending${buildQuery({ media_type, time_window, page, language })}`,
-    options
+    {
+      ...options,
+      timeoutMs: options.timeoutMs ?? 25000,
+    }
   );
   seedMediaSummaries(res?.data?.results, media_type === "tv" ? "tv" : "movie");
   return res;
@@ -149,6 +152,7 @@ export async function fetchTheatricalSpotlight({ region = "IN", language } = {},
     {
       staleTtlMs: 30 * 60 * 1000,
       ...options,
+      timeoutMs: options.timeoutMs ?? 25000,
     }
   );
 }

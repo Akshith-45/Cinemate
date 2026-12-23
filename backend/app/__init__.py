@@ -87,12 +87,25 @@ def create_app(
     _validate_configuration(app)
 
     frontend_origin = str(app.config.get("FRONTEND_URL", "http://localhost:5173")).rstrip("/")
-    allowed_origins = [frontend_origin]
+    raw_extra = str(app.config.get("CORS_ALLOWED_ORIGINS") or "")
+    candidate_origins = [
+        frontend_origin,
+        *[item.strip().rstrip("/") for item in raw_extra.split(",") if item.strip()],
+        "https://raid-movies.vercel.app",
+        "https://cinemate-opal-xi.vercel.app",
+    ]
     if str(app.config.get("ENV_NAME", "development")).lower() == "development":
         if "localhost" in frontend_origin:
-            allowed_origins.append(frontend_origin.replace("localhost", "127.0.0.1"))
+            candidate_origins.append(frontend_origin.replace("localhost", "127.0.0.1"))
         elif "127.0.0.1" in frontend_origin:
-            allowed_origins.append(frontend_origin.replace("127.0.0.1", "localhost"))
+            candidate_origins.append(frontend_origin.replace("127.0.0.1", "localhost"))
+
+    allowed_origins: list[str] = []
+    for origin in candidate_origins:
+        # Never allow wildcard origins with credentialed requests
+        if not origin or origin == "*" or origin in allowed_origins:
+            continue
+        allowed_origins.append(origin)
 
     cors.init_app(
         app,
@@ -107,6 +120,7 @@ def create_app(
                     "X-CSRF-Token",
                 ],
                 "supports_credentials": True,
+                "max_age": 600,
             }
         },
     )
