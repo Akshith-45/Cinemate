@@ -276,4 +276,52 @@ describe("CineMate Communication Redesign", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to communities" }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+
+  it("allows first message on pending DM for requester, then locks until accepted or declined", async () => {
+    const { default: ConversationView } = await import("./components/chat/ConversationView");
+    const baseConv = {
+      id: "dm-req-1",
+      conversation_type: "direct",
+      request_status: "pending",
+      requester_id: "u1",
+      recipient_id: "u2",
+      participants: [
+        { id: "u1", username: "aarav", display_name: "Aarav" },
+        { id: "u2", username: "diya", display_name: "Diya" },
+      ],
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ConversationView conversation={baseConv} currentUserId="u1" messages={[]} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/First-contact message request: send your first message/i)).toBeTruthy();
+    expect(screen.getByLabelText("Message input").disabled).toBe(false);
+
+    rerender(
+      <MemoryRouter>
+        <ConversationView
+          conversation={baseConv}
+          currentUserId="u1"
+          messages={[{ id: "m1", sender_id: "u1", content: "Hi Diya!", attachments: [] }]}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/Message request pending\. You can send additional messages once accepted/i)).toBeTruthy();
+    expect(screen.getByLabelText("Message input").disabled).toBe(true);
+
+    rerender(
+      <MemoryRouter>
+        <ConversationView
+          conversation={{ ...baseConv, request_status: "declined" }}
+          currentUserId="u1"
+          messages={[{ id: "m1", sender_id: "u1", content: "Hi Diya!", attachments: [] }]}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText("This message request was declined.")).toBeTruthy();
+    expect(screen.getByLabelText("Message input").disabled).toBe(true);
+  });
 });

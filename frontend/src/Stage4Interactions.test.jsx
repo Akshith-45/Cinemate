@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   voteChatPoll: vi.fn(),
   fetchJoinedCommunities: vi.fn(),
   searchMulti: vi.fn(),
+  fetchMovieDetails: vi.fn(),
+  fetchTvDetails: vi.fn(),
   fetchUserFollowing: vi.fn(),
   searchUsers: vi.fn(),
 }));
@@ -57,6 +59,8 @@ vi.mock("./api/movieApi", async (importOriginal) => {
   return {
     ...actual,
     searchMulti: mocks.searchMulti,
+    fetchMovieDetails: mocks.fetchMovieDetails,
+    fetchTvDetails: mocks.fetchTvDetails,
   };
 });
 
@@ -355,5 +359,42 @@ describe("Stage 4 Chat Interactions, Sharing, GIFs & Polls", () => {
         }),
       ],
     });
+  });
+
+  it("hydrates missing poster_path in CompactAttachment for shared movies and TV shows", async () => {
+    const { default: CompactAttachment } = await import("./components/chat/CompactAttachment");
+    mocks.fetchMovieDetails.mockResolvedValue({
+      data: {
+        id: 299534,
+        title: "Avengers: Endgame",
+        poster_path: "/endgame-hydrated.jpg",
+        release_date: "2019-04-24",
+        genres: [{ id: 12, name: "Adventure" }],
+      },
+    });
+    mocks.fetchTvDetails.mockResolvedValue({
+      data: {
+        id: 1399,
+        name: "Game of Thrones",
+        poster_path: "/got-hydrated.jpg",
+        first_air_date: "2011-04-17",
+        genres: [{ id: 18, name: "Drama" }],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <CompactAttachment attachment={{ type: "movie", tmdb_id: 299534, title: "Avengers: Endgame" }} />
+        <CompactAttachment attachment={{ type: "tv", tmdb_id: 1399, title: "Game of Thrones" }} />
+      </MemoryRouter>
+    );
+
+    const movieImg = await screen.findByAltText("Avengers: Endgame");
+    expect(movieImg.getAttribute("src")).toContain("/endgame-hydrated.jpg");
+    expect(movieImg.closest("a")?.getAttribute("href")).toBe("/movies/299534");
+
+    const tvImg = await screen.findByAltText("Game of Thrones");
+    expect(tvImg.getAttribute("src")).toContain("/got-hydrated.jpg");
+    expect(tvImg.closest("a")?.getAttribute("href")).toBe("/tv/1399");
   });
 });

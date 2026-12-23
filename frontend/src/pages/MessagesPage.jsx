@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   acceptMessageRequest,
   addGroupMembers,
@@ -40,9 +40,11 @@ import { formatMessagePreview } from "../utils/chatPreview";
 export default function MessagesPage() {
   const { user } = useAuth();
   const { conversationId: routeConversationId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const [railSection, setRailSection] = useState("dm"); // dm | groups | community
+  const [focusSearchNonce, setFocusSearchNonce] = useState(0);
   const [communityPanelMode, setCommunityPanelMode] = useState("discover"); // discover | create
   const [conversations, setConversations] = useState([]);
   const [messageRequests, setMessageRequests] = useState({ incoming: [], outgoing: [] });
@@ -379,6 +381,18 @@ export default function MessagesPage() {
     },
     [handleSelectConversation, loadMessageRequests]
   );
+
+  useEffect(() => {
+    const targetUserId = searchParams.get("to");
+    if (!targetUserId || !currentUserId) return;
+    setRailSection("dm");
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("to");
+    setSearchParams(nextParams, { replace: true });
+    handleStartDirect(targetUserId).catch((err) => {
+      setConvsError(err?.message || "Unable to open direct message.");
+    });
+  }, [searchParams, setSearchParams, currentUserId, handleStartDirect]);
 
   const handleCreateGroup = useCallback(
     async ({ groupName, groupIcon = null, participantIds }) => {
@@ -731,6 +745,7 @@ export default function MessagesPage() {
           onAcceptRequest={handleAcceptRequest}
           onDeclineRequest={handleDeclineRequest}
           onRetryLoad={loadConversations}
+          focusSearchNonce={focusSearchNonce}
         />
       ) : railSection === "groups" ? (
         <GroupsSidebar
@@ -861,6 +876,11 @@ export default function MessagesPage() {
           onInvokeCineBot={handleInvokeCineBot}
           onCreatePoll={handleCreatePoll}
           onVotePoll={handleVotePoll}
+          onStartNewMessage={() => {
+            setRailSection("dm");
+            setMobileShowChat(false);
+            setFocusSearchNonce((n) => n + 1);
+          }}
         />
       )}
     </div>

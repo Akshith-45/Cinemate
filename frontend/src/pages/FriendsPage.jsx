@@ -49,14 +49,23 @@ function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
           </div>
         </Link>
 
-        <button
-          type="button"
-          className={`button ${person.is_following || person.request_pending ? "button-secondary" : ""}`}
-          disabled={busyUserId === person.id}
-          onClick={() => onToggleFollow(person)}
-        >
-          {buttonLabel}
-        </button>
+        <div className="row-actions" style={{ gap: "0.45rem" }}>
+          <button
+            type="button"
+            className={`button ${person.is_following || person.request_pending ? "button-secondary" : ""}`}
+            disabled={busyUserId === person.id}
+            onClick={() => onToggleFollow(person)}
+          >
+            {buttonLabel}
+          </button>
+          <Link
+            to={`/messages?to=${encodeURIComponent(person.id)}`}
+            className="button button-secondary"
+            aria-label={`Message ${label}`}
+          >
+            Message
+          </Link>
+        </div>
       </div>
 
       {person.bio && <p className="muted friend-bio">{person.bio}</p>}

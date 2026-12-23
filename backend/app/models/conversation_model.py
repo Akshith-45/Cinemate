@@ -183,6 +183,7 @@ def upsert_direct_conversation_record(user_a: ObjectId, user_b: ObjectId) -> tup
         "requester_id": user_a,
         "recipient_id": user_b,
         "request_status": "pending",
+        "initial_message_sent": False,
         "requested_at": now,
         "responded_at": None,
         "declined_at": None,

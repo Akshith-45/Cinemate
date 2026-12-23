@@ -53,6 +53,7 @@ function ConversationView({
   onInvokeCineBot,
   onCreatePoll,
   onVotePoll,
+  onStartNewMessage,
 }) {
   const [text, setText] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState([]);
@@ -281,11 +282,18 @@ function ConversationView({
   if (!conversation) {
     return (
       <section className="cm-chat-main cm-chat-empty-state" aria-label="Conversation view">
-        <div className="cm-empty-card">
+        <div className="cm-empty-card stack-sm">
           <h3>RAID Messages</h3>
           <p className="muted">
-            Pick a conversation on the left, search a friend, or start a new group chat.
+            Pick a conversation on the left, search any RAID user, or start a new direct message.
           </p>
+          {onStartNewMessage && (
+            <div>
+              <button type="button" className="button" onClick={onStartNewMessage}>
+                Start New Message
+              </button>
+            </div>
+          )}
         </div>
       </section>
     );
@@ -307,7 +315,9 @@ function ConversationView({
   const isDirectRecipient =
     conversation.conversation_type === "direct" &&
     String(conversation.recipient_id) === String(currentUserId);
-  const isComposerLocked = isDirectPending || isDirectDeclined;
+  const canSendFirstPendingMessage =
+    isDirectPending && !isDirectRecipient && messages.length === 0;
+  const isComposerLocked = (isDirectPending && !canSendFirstPendingMessage) || isDirectDeclined;
   const isCinebotAvailable =
     (conversation.conversation_type === "group" || conversation.conversation_type === "channel") &&
     conversation.cinebot_enabled !== false;
@@ -952,9 +962,13 @@ function ConversationView({
                   </button>
                 </div>
               </div>
+            ) : canSendFirstPendingMessage ? (
+              <span>
+                First-contact message request: send your first message. Further messages unlock once accepted.
+              </span>
             ) : (
               <span>
-                Message request pending. You can send messages and attachments once accepted.
+                Message request pending. You can send additional messages once accepted.
               </span>
             )}
           </div>

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from bson import ObjectId
-from pymongo import DESCENDING
+from pymongo import DESCENDING, ReturnDocument
 
 from app.extensions import mongo
 from app.models import (
@@ -13,6 +13,7 @@ from app.models import (
     CONVERSATIONS_COLLECTION,
     MESSAGES_COLLECTION,
     USER_COLLECTION,
+    utc_now,
     add_members_to_group_record,
     create_group_conversation_record,
     create_message_record,
@@ -38,7 +39,12 @@ from app.services.attachment_service import validate_attachments
 from app.services.realtime_service import is_user_online, publish_chat_event, update_presence
 from app.services.review_service import build_safe_author_summary, fetch_authors_by_ids
 from app.utils.errors import AuthorizationError, NotFoundError, ValidationError
-from app.utils.validators import validate_number_range, validate_object_id, validate_pagination_page
+from app.utils.validators import (
+    sanitize_plain_text,
+    validate_number_range,
+    validate_object_id,
+    validate_pagination_page,
+)
 
 
 def _coerce_oid(value: Any, field_name: str) -> ObjectId:
@@ -83,14 +89,64 @@ def _safe_user_summary(author_doc: dict[str, Any] | None, *, fallback_id: str) -
     }
 
 
-def _ensure_direct_messaging_allowed(conv_doc: dict[str, Any]) -> None:
+def _ensure_direct_messaging_allowed(
+    conv_doc: dict[str, Any],
+    sender_oid: ObjectId | None = None,
+    *,
+    allow_first_pending: bool = False,
+) -> None:
     if conv_doc.get("conversation_type") != "direct":
         return
     status = conv_doc.get("request_status") or "accepted"
     if status == "pending":
-        raise AuthorizationError(message="Message request must be accepted before sending messages.")
+        if allow_first_pending and sender_oid is not None and conv_doc.get("requester_id") == sender_oid:
+            if not conv_doc.get("initial_message_sent"):
+                return
+            raise AuthorizationError(
+                message="Message request is pending acceptance. You can send additional messages once accepted."
+            )
+        raise AuthorizationError(message="Accept this message request before replying.")
     if status == "declined":
         raise AuthorizationError(message="This message request was declined.")
+
+
+def _claim_pending_initial_message_slot(conv_doc: dict[str, Any], sender_oid: ObjectId) -> bool:
+    """Atomically claim the single allowed initial message slot on a pending DM."""
+    if conv_doc.get("conversation_type") != "direct":
+        return False
+    if (conv_doc.get("request_status") or "accepted") != "pending":
+        return False
+
+    db = mongo.get_db()
+    now = utc_now()
+    claimed = db[CONVERSATIONS_COLLECTION].find_one_and_update(
+        {
+            "_id": conv_doc["_id"],
+            "conversation_type": "direct",
+            "request_status": "pending",
+            "requester_id": sender_oid,
+            "initial_message_sent": {"$ne": True},
+        },
+        {
+            "$set": {
+                "initial_message_sent": True,
+                "initial_message_claimed_at": now,
+                "updated_at": now,
+            }
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    if not claimed:
+        raise AuthorizationError(
+            message="Message request is pending acceptance. You can send additional messages once accepted."
+        )
+    # Guard legacy pending conversations created before initial_message_sent existed
+    # (includes soft-deleted messages so deleting the first message never resets the limit).
+    if db[MESSAGES_COLLECTION].count_documents({"conversation_id": conv_doc["_id"]}) > 0:
+        raise AuthorizationError(
+            message="Message request is pending acceptance. You can send additional messages once accepted."
+        )
+    return True
 
 
 def _build_participant_summaries(
@@ -329,24 +385,40 @@ def send_message(
     """Persist a message with validated attachments and broadcast via realtime service."""
     sender_oid = _coerce_oid(sender_id, "sender_id")
     conv_doc, _ = require_conversation_member(conversation_id, sender_oid)
-    _ensure_direct_messaging_allowed(conv_doc)
+    _ensure_direct_messaging_allowed(conv_doc, sender_oid, allow_first_pending=True)
     update_presence(sender_oid, online=True)
 
     validated_attachments = validate_attachments(attachments)
+    clean_preview_text = sanitize_plain_text(str(content or ""), allow_newlines=True)
+    if not clean_preview_text and not validated_attachments:
+        raise ValidationError(
+            message="Message must contain text or at least one attachment.",
+            errors={"content": "Message cannot be empty."},
+        )
+
     reply_oid = None
     if reply_to_id:
         reply_oid = _coerce_oid(reply_to_id, "reply_to_id")
         # Ensure reply target belongs to the exact same conversation
         get_message_by_id(conv_doc["_id"], reply_oid)
 
-    msg_doc = create_message_record(
-        conversation_id=conv_doc["_id"],
-        context_type=conv_doc.get("conversation_type", "direct"),
-        sender_id=sender_oid,
-        content=content or "",
-        attachments=validated_attachments,
-        reply_to_id=reply_oid,
-    )
+    claimed_pending_slot = _claim_pending_initial_message_slot(conv_doc, sender_oid)
+    try:
+        msg_doc = create_message_record(
+            conversation_id=conv_doc["_id"],
+            context_type=conv_doc.get("conversation_type", "direct"),
+            sender_id=sender_oid,
+            content=content or "",
+            attachments=validated_attachments,
+            reply_to_id=reply_oid,
+        )
+    except Exception:
+        if claimed_pending_slot:
+            mongo.get_db()[CONVERSATIONS_COLLECTION].update_one(
+                {"_id": conv_doc["_id"]},
+                {"$set": {"initial_message_sent": False}, "$unset": {"initial_message_claimed_at": ""}},
+            )
+        raise
     update_member_read_state_record(conv_doc["_id"], sender_oid, last_read_message_id=msg_doc["_id"])
 
     authors = fetch_authors_by_ids([sender_oid])

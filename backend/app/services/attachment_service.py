@@ -66,9 +66,33 @@ def _validate_poster_path(raw_path: Any) -> str | None:
     if not isinstance(raw_path, str):
         return None
     cleaned = raw_path.strip()
+    if cleaned.startswith("https://image.tmdb.org/t/p/"):
+        parts = cleaned.split("/", 6)
+        cleaned = f"/{parts[6]}" if len(parts) == 7 and parts[6] else ""
     if not cleaned.startswith("/") or ".." in cleaned or "://" in cleaned or len(cleaned) > 200:
         return None
     return cleaned
+
+
+def _lookup_cached_media_metadata(tmdb_id: int, media_type: str) -> dict[str, Any]:
+    """Best-effort lookup in MongoDB movie_cache to enrich missing poster/year/genres."""
+    try:
+        from flask import has_app_context
+        from app.extensions import mongo
+
+        if not has_app_context():
+            return {}
+        db = mongo.get_db()
+        if db is None:
+            return {}
+        doc = db["movie_cache"].find_one(
+            {"cache_key": f"tmdb:{media_type}:{tmdb_id}"},
+            {"response_data": 1},
+        )
+        data = (doc or {}).get("response_data")
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
 
 
 def _validate_media_attachment(item: dict[str, Any], media_type: str) -> dict[str, Any]:
@@ -97,12 +121,31 @@ def _validate_media_attachment(item: dict[str, Any], media_type: str) -> dict[st
             if g_str:
                 genres.append(g_str)
 
+    poster_path = _validate_poster_path(item.get("poster_path") or item.get("poster_url"))
+    if not poster_path or not release_year or not genres:
+        cached = _lookup_cached_media_metadata(tmdb_id, media_type)
+        if cached:
+            if not poster_path:
+                poster_path = _validate_poster_path(cached.get("poster_path"))
+            if not release_date:
+                release_date = sanitize_plain_text(
+                    str(cached.get("release_date") or cached.get("first_air_date") or "")
+                )[:20]
+            if not release_year and len(release_date) >= 4 and release_date[:4].isdigit():
+                release_year = release_date[:4]
+            if not genres and isinstance(cached.get("genres"), list):
+                for g in cached["genres"][:3]:
+                    g_name = g.get("name") if isinstance(g, dict) else g
+                    g_str = sanitize_plain_text(str(g_name or ""), collapse_whitespace=True)[:32]
+                    if g_str:
+                        genres.append(g_str)
+
     return {
         "type": media_type,
         "tmdb_id": tmdb_id,
         "media_type": media_type,
         "title": title,
-        "poster_path": _validate_poster_path(item.get("poster_path")),
+        "poster_path": poster_path,
         "release_date": release_date or None,
         "release_year": release_year or None,
         "genres": genres,

@@ -213,3 +213,63 @@ def test_stage4_gif_proxy_retired_giphy_persistence_and_legacy_tenor_compat(db_a
         m.get("attachments") and m["attachments"][0].get("provider") == "tenor"
         for m in items
     )
+
+
+def test_media_attachment_normalizes_poster_url_and_hydrates_from_movie_cache(db_app):
+    from app.extensions import mongo
+    from app.services.attachment_service import validate_attachments
+
+    with db_app.app_context():
+        db = mongo.get_db()
+        db["movie_cache"].insert_one(
+            {
+                "cache_key": "tmdb:movie:299534",
+                "response_data": {
+                    "id": 299534,
+                    "title": "Avengers: Endgame",
+                    "poster_path": "/or06FN3Dka5tukK1e9sl16pB3iy.jpg",
+                    "release_date": "2019-04-24",
+                    "genres": [{"id": 12, "name": "Adventure"}],
+                },
+            }
+        )
+        db["movie_cache"].insert_one(
+            {
+                "cache_key": "tmdb:tv:1399",
+                "response_data": {
+                    "id": 1399,
+                    "name": "Game of Thrones",
+                    "poster_path": "/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg",
+                    "first_air_date": "2011-04-17",
+                    "genres": [{"id": 18, "name": "Drama"}],
+                },
+            }
+        )
+
+        # Missing poster_path hydrated from movie_cache
+        hydrated_movie = validate_attachments(
+            [{"type": "movie", "tmdb_id": 299534, "title": "Avengers: Endgame"}]
+        )
+        assert hydrated_movie[0]["poster_path"] == "/or06FN3Dka5tukK1e9sl16pB3iy.jpg"
+        assert hydrated_movie[0]["release_year"] == "2019"
+        assert hydrated_movie[0]["genres"] == ["Adventure"]
+
+        hydrated_tv = validate_attachments(
+            [{"type": "tv", "tmdb_id": 1399, "title": "Game of Thrones"}]
+        )
+        assert hydrated_tv[0]["poster_path"] == "/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg"
+        assert hydrated_tv[0]["release_year"] == "2011"
+        assert hydrated_tv[0]["detail_path"] == "/tv/1399"
+
+        # Full TMDB URL normalized cleanly to relative poster_path
+        normalized = validate_attachments(
+            [
+                {
+                    "type": "movie",
+                    "tmdb_id": 550,
+                    "title": "Fight Club",
+                    "poster_path": "https://image.tmdb.org/t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg",
+                }
+            ]
+        )
+        assert normalized[0]["poster_path"] == "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg"

@@ -29,17 +29,44 @@ def test_first_contact_message_request_accept_decline_and_legacy_compat(db_app, 
     assert dm1_dup.get_json()["data"]["conversation"]["id"] == conv1_id
     assert dm1_dup.get_json()["data"]["created"] is False
 
-    # Sending text or attachments while pending is blocked (403)
-    blocked_send = c1.post(
+    # Self-messaging is prevented (400)
+    assert (
+        c1.post("/api/chat/conversations/direct", json={"target_user_id": u1["id"]}, headers=h1).status_code
+        == 400
+    )
+
+    # Requester CAN send the first message while pending (201), but CANNOT send a 2nd message (403)
+    first_send = c1.post(
         f"/api/chat/conversations/{conv1_id}/messages",
         json={"content": "Hello before accept"},
         headers=h1,
     )
-    assert blocked_send.status_code == 403
+    assert first_send.status_code == 201
 
-    # Requester cannot accept their own request
-    self_accept = c1.post(f"/api/chat/conversations/{conv1_id}/request/accept", headers=h1)
-    assert self_accept.status_code == 403
+    second_send = c1.post(
+        f"/api/chat/conversations/{conv1_id}/messages",
+        json={"content": "Second message before accept"},
+        headers=h1,
+    )
+    assert second_send.status_code == 403
+
+    # Recipient cannot reply while pending without accepting (403), but can preview first message (200)
+    assert (
+        c2.post(
+            f"/api/chat/conversations/{conv1_id}/messages",
+            json={"content": "Reply before accept"},
+            headers=h2,
+        ).status_code
+        == 403
+    )
+    preview = c2.get(f"/api/chat/conversations/{conv1_id}/messages")
+    assert preview.status_code == 200
+    assert len(preview.get_json()["data"]["items"]) == 1
+
+    # Requester and unrelated third party (u3) cannot accept or decline
+    assert c1.post(f"/api/chat/conversations/{conv1_id}/request/accept", headers=h1).status_code == 403
+    assert c3.post(f"/api/chat/conversations/{conv1_id}/request/accept", headers=h3).status_code == 403
+    assert c3.post(f"/api/chat/conversations/{conv1_id}/request/decline", headers=h3).status_code == 403
 
     # Incoming / outgoing requests list
     reqs_u2 = c2.get("/api/chat/requests").get_json()["data"]
@@ -66,7 +93,7 @@ def test_first_contact_message_request_accept_decline_and_legacy_compat(db_app, 
     assert dec.status_code == 200
     assert dec.get_json()["data"]["conversation"]["request_status"] == "declined"
 
-    # API bypass blocked after decline
+    # API bypass blocked after decline (both send and re-initiating DM)
     assert (
         c1.post(
             f"/api/chat/conversations/{conv2_id}/messages",
@@ -75,6 +102,9 @@ def test_first_contact_message_request_accept_decline_and_legacy_compat(db_app, 
         ).status_code
         == 403
     )
+    re_init = c1.post("/api/chat/conversations/direct", json={"target_user_id": u3["id"]}, headers=h1)
+    assert re_init.status_code == 200
+    assert re_init.get_json()["data"]["conversation"]["request_status"] == "declined"
 
     # Legacy DM without request_status remains authorized
     with db_app.app_context():
@@ -269,3 +299,82 @@ def test_group_management_and_cinebot_permissions(db_app, monkeypatch):
     assert (
         c1.post(f"/api/chat/conversations/{dm_id}/cinebot", json={"command": "quiz"}, headers=h1).status_code == 403
     )
+
+
+def test_pending_dm_deleting_initial_message_and_invalid_payload_slot_handling(db_app, monkeypatch):
+    c1, u1, h1 = _login(db_app, monkeypatch, sub="del-u1", email="del1@example.com", name="Requester Del")
+    c2, u2, h2 = _login(db_app, monkeypatch, sub="del-u2", email="del2@example.com", name="Recipient Del")
+
+    dm = c1.post("/api/chat/conversations/direct", json={"target_user_id": u2["id"]}, headers=h1)
+    assert dm.status_code == 201
+    conv_id = dm.get_json()["data"]["conversation"]["id"]
+
+    # Empty/invalid first payload returns 400 and does NOT consume the first-message slot
+    invalid_send = c1.post(f"/api/chat/conversations/{conv_id}/messages", json={"content": "   "}, headers=h1)
+    assert invalid_send.status_code == 400
+
+    first_send = c1.post(
+        f"/api/chat/conversations/{conv_id}/messages",
+        json={"content": "Initial message"},
+        headers=h1,
+    )
+    assert first_send.status_code == 201
+    first_msg_id = first_send.get_json()["data"]["message"]["id"]
+
+    # Soft-deleting the initial message while pending must NOT allow another first-contact message
+    del_res = c1.delete(f"/api/chat/conversations/{conv_id}/messages/{first_msg_id}", headers=h1)
+    assert del_res.status_code == 200
+
+    retry_send = c1.post(
+        f"/api/chat/conversations/{conv_id}/messages",
+        json={"content": "Bypass after delete"},
+        headers=h1,
+    )
+    assert retry_send.status_code == 403
+
+    # Recipient accepting unlocks normal messaging
+    acc = c2.post(f"/api/chat/conversations/{conv_id}/request/accept", headers=h2)
+    assert acc.status_code == 200
+    assert (
+        c1.post(
+            f"/api/chat/conversations/{conv_id}/messages",
+            json={"content": "Unlocked after accept"},
+            headers=h1,
+        ).status_code
+        == 201
+    )
+
+
+def test_pending_dm_concurrent_first_message_attempts_allow_only_one(db_app, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    from app.models import MESSAGES_COLLECTION
+    from app.services import chat_service
+    from app.utils.errors import AuthorizationError
+
+    c1, u1, h1 = _login(db_app, monkeypatch, sub="conc-u1", email="conc1@example.com", name="Concurrent Req")
+    _c2, u2, _h2 = _login(db_app, monkeypatch, sub="conc-u2", email="conc2@example.com", name="Concurrent Rec")
+
+    dm = c1.post("/api/chat/conversations/direct", json={"target_user_id": u2["id"]}, headers=h1)
+    assert dm.status_code == 201
+    conv_id = dm.get_json()["data"]["conversation"]["id"]
+
+    barrier = threading.Barrier(4)
+
+    def _attempt(idx: int) -> str:
+        with db_app.app_context():
+            barrier.wait(timeout=5)
+            try:
+                chat_service.send_message(conv_id, u1["id"], content=f"Race attempt {idx}")
+                return "ok"
+            except AuthorizationError:
+                return "blocked"
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(_attempt, range(4)))
+
+    assert results.count("ok") == 1
+    assert results.count("blocked") == 3
+    with db_app.app_context():
+        count = mongo.get_db()[MESSAGES_COLLECTION].count_documents({"conversation_id": ObjectId(conv_id)})
+        assert count == 1

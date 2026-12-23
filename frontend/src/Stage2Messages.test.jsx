@@ -355,4 +355,41 @@ describe("Stage 2 Direct Messaging UI & Interactions", () => {
     });
     expect(await screen.findByRole("heading", { name: "Nolan Fans" })).toBeTruthy();
   });
+
+  it("supports zero-conversation empty state CTA, + New Message focus, and /messages?to= deep link", async () => {
+    mocks.fetchConversations.mockResolvedValue({ items: [] });
+    mocks.fetchUserFollowing.mockResolvedValue({ items: [] });
+    mocks.searchUsers.mockResolvedValue({ items: [] });
+    mocks.createOrGetDirectConversation.mockResolvedValue({
+      conversation: {
+        id: "dm-to-u3",
+        conversation_type: "direct",
+        request_status: "pending",
+        requester_id: "u1",
+        recipient_id: "u3",
+        participants: [
+          { id: "u1", username: "aarav", display_name: "Aarav" },
+          { id: "u3", username: "roopa", display_name: "Roopa" },
+        ],
+      },
+    });
+    mocks.fetchConversationMessages.mockResolvedValue({ items: [], has_more: false });
+
+    render(
+      <MemoryRouter initialEntries={["/messages?to=u3"]}>
+        <Routes>
+          <Route path="/messages" element={<MessagesPage />} />
+          <Route path="/messages/:conversationId" element={<MessagesPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(mocks.createOrGetDirectConversation).toHaveBeenCalledWith("u3");
+    });
+    expect(screen.getByRole("button", { name: "+ New Message" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start a conversation" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ New Message" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Search RAID users"));
+  });
 });

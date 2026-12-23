@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { fetchUserFollowing, searchUsers } from "../../api/socialApi";
 import { formatConversationPreview } from "../../utils/chatPreview";
 
@@ -23,11 +23,20 @@ function DirectMessagesSidebar({
   onAcceptRequest,
   onDeclineRequest,
   onRetryLoad,
+  focusSearchNonce = 0,
 }) {
   const [dmTab, setDmTab] = useState("chats"); // chats | requests
   const [searchInput, setSearchInput] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searching, setSearching] = useState(false);
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (focusSearchNonce > 0) {
+      setDmTab("chats");
+      searchInputRef.current?.focus();
+    }
+  }, [focusSearchNonce]);
   const [friends, setFriends] = useState([]);
   const [respondingId, setRespondingId] = useState("");
 
@@ -107,8 +116,18 @@ function DirectMessagesSidebar({
 
   return (
     <aside className="cm-chat-sidebar" aria-label="Direct messages and requests">
-      <div className="cm-sidebar-header">
+      <div className="cm-sidebar-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
         <h2>Direct Messages</h2>
+        <button
+          type="button"
+          className="button button-secondary cm-btn-compact"
+          onClick={() => {
+            setDmTab("chats");
+            searchInputRef.current?.focus();
+          }}
+        >
+          + New Message
+        </button>
       </div>
 
       <div className="cm-comm-tabs" role="tablist" aria-label="Direct message views">
@@ -134,6 +153,7 @@ function DirectMessagesSidebar({
 
       <div className="cm-sidebar-search">
         <input
+          ref={searchInputRef}
           type="search"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
@@ -261,7 +281,18 @@ function DirectMessagesSidebar({
             <div className="cm-sidebar-section">
               <div className="cm-sidebar-section-title">Conversations</div>
               {directConversations.length === 0 ? (
-                <p className="muted cm-sidebar-empty">No direct messages yet.</p>
+                <div className="stack-xs" style={{ padding: "0.5rem 0.25rem" }}>
+                  <p className="muted cm-sidebar-empty" style={{ margin: 0 }}>
+                    No direct messages yet. Search any RAID user above to start a conversation.
+                  </p>
+                  <button
+                    type="button"
+                    className="button button-secondary cm-btn-compact"
+                    onClick={() => searchInputRef.current?.focus()}
+                  >
+                    Start a conversation
+                  </button>
+                </div>
               ) : (
                 directConversations.map((conv) => {
                   const title = getConversationTitle(conv, currentUserId);

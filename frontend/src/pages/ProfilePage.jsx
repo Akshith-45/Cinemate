@@ -454,20 +454,28 @@ export default function ProfilePage() {
                 </button>
               ) : (
                 isAuthenticated && (
-                  <button
-                    type="button"
-                    className={`button ${profileUser?.is_following || profileUser?.request_pending ? "button-secondary" : ""}`}
-                    disabled={followBusy}
-                    onClick={handleToggleFollow}
-                  >
-                    {followBusy
-                      ? "Updating..."
-                      : profileUser?.is_following
-                        ? "Following"
-                        : profileUser?.request_pending
-                          ? "Requested"
-                          : "Follow"}
-                  </button>
+                  <div className="row-actions" style={{ gap: "0.5rem" }}>
+                    <button
+                      type="button"
+                      className={`button ${profileUser?.is_following || profileUser?.request_pending ? "button-secondary" : ""}`}
+                      disabled={followBusy}
+                      onClick={handleToggleFollow}
+                    >
+                      {followBusy
+                        ? "Updating..."
+                        : profileUser?.is_following
+                          ? "Following"
+                          : profileUser?.request_pending
+                            ? "Requested"
+                            : "Follow"}
+                    </button>
+                    <Link
+                      to={`/messages?to=${encodeURIComponent(profileUser?.id || "")}`}
+                      className="button button-secondary"
+                    >
+                      Message
+                    </Link>
+                  </div>
                 )
               )}
             </div>
