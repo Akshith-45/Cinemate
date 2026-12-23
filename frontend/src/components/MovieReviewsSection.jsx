@@ -191,11 +191,11 @@ export default function MovieReviewsSection({
                       <Link to={`/users/${review.author.id}`} className="review-author-link">
                         <strong>
                           {review.author.display_name ||
-                            (review.author.username ? `@${review.author.username}` : "CineMate Member")}
+                            (review.author.username ? `@${review.author.username}` : "RAID Member")}
                         </strong>
                       </Link>
                     ) : (
-                      <strong>CineMate Member</strong>
+                      <strong>RAID Member</strong>
                     )}
                     <span className="muted">{formatDate(review.created_at)}</span>
                   </div>

@@ -270,7 +270,7 @@ def _build_explanation(
         if already_watched:
             return "Popular title from your watch history."
         if fallback_used:
-            return "Popular trending title on CineMate while we learn your taste profile."
+            return "Popular trending title on RAID while we learn your taste profile."
         return "Recommended based on overall catalog popularity."
 
     top = positive_reasons[:3]

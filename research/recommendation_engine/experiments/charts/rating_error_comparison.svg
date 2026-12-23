@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="332" viewBox="0 0 920 332" role="img" aria-label="Explicit Rating Prediction Error (RMSE &amp; MAE)">
+  <style>
+    .bg { fill: #0f172a; }
+    .panel { fill: #111827; stroke: #334155; stroke-width: 1; }
+    .title { fill: #f8fafc; font: 700 16px system-ui, -apple-system, sans-serif; }
+    .subtitle { fill: #94a3b8; font: 400 12px system-ui, -apple-system, sans-serif; }
+    .label { fill: #e2e8f0; font: 500 11.5px system-ui, -apple-system, sans-serif; }
+    .val { fill: #cbd5e1; font: 500 10.5px ui-monospace, SFMono-Regular, monospace; }
+    .axis { stroke: #475569; stroke-width: 1; }
+    .grid { stroke: #1e293b; stroke-width: 1; stroke-dasharray: 3,3; }
+  </style>
+  <rect class="bg" x="0" y="0" width="920" height="332" rx="10" />
+  <text class="title" x="24" y="32">Explicit Rating Prediction Error (RMSE &amp; MAE)</text>
+  <text class="subtitle" x="24" y="50">Synthetic Research Benchmark (Chronological Train/Val/Test Split, Untouched Test Set)</text>
+  <rect x="24" y="62" width="12" height="12" rx="2" fill="#ef4444" />
+  <text class="label" x="42" y="72">RMSE (Lower Better)</text>
+  <rect x="159" y="62" width="12" height="12" rx="2" fill="#f59e0b" />
+  <text class="label" x="177" y="72">MAE (Lower Better)</text>
+  <line class="grid" x1="225.0" y1="80" x2="225.0" y2="308" />
+  <text class="val" x="225.0" y="322" text-anchor="middle">0.0000</text>
+  <line class="grid" x1="378.8" y1="80" x2="378.8" y2="308" />
+  <text class="val" x="378.8" y="322" text-anchor="middle">0.3729</text>
+  <line class="grid" x1="532.5" y1="80" x2="532.5" y2="308" />
+  <text class="val" x="532.5" y="322" text-anchor="middle">0.7458</text>
+  <line class="grid" x1="686.2" y1="80" x2="686.2" y2="308" />
+  <text class="val" x="686.2" y="322" text-anchor="middle">1.1187</text>
+  <line class="grid" x1="840.0" y1="80" x2="840.0" y2="308" />
+  <text class="val" x="840.0" y="322" text-anchor="middle">1.4916</text>
+  <text class="label" x="215" y="104.0" text-anchor="end">User-Based CF (Pearson)</text>
+  <rect x="225" y="86" width="469.6" height="11" rx="2" fill="#ef4444" />
+  <text class="val" x="700.6" y="96">1.1390</text>
+  <rect x="225" y="101" width="393.4" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="624.4" y="111">0.9541</text>
+  <text class="label" x="215" y="146.0" text-anchor="end">Item-Based CF (Adj. Cosine)</text>
+  <rect x="225" y="128" width="549.1" height="11" rx="2" fill="#ef4444" />
+  <text class="val" x="780.1" y="138">1.3318</text>
+  <rect x="225" y="143" width="472.0" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="703.0" y="153">1.1447</text>
+  <text class="label" x="215" y="188.0" text-anchor="end">Truncated SVD</text>
+  <rect x="225" y="170" width="382.7" height="11" rx="2" fill="#ef4444" />
+  <text class="val" x="613.7" y="180">0.9281</text>
+  <rect x="225" y="185" width="338.0" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="569.0" y="195">0.8197</text>
+  <text class="label" x="215" y="230.0" text-anchor="end">Biased Matrix Factorization</text>
+  <rect x="225" y="212" width="436.2" height="11" rx="2" fill="#ef4444" />
+  <text class="val" x="667.2" y="222">1.0580</text>
+  <rect x="225" y="227" width="394.8" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="625.8" y="237">0.9576</text>
+  <text class="label" x="215" y="272.0" text-anchor="end">Factorization Machine</text>
+  <rect x="225" y="254" width="410.4" height="11" rx="2" fill="#ef4444" />
+  <text class="val" x="641.4" y="264">0.9954</text>
+  <rect x="225" y="269" width="372.6" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="603.6" y="279">0.9037</text>
+</svg>

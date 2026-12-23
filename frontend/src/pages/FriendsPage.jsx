@@ -13,7 +13,7 @@ import {
 
 function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
   const comp = person.compatibility;
-  const label = person.username ? `@${person.username}` : person.display_name || "CineMate User";
+  const label = person.username ? `@${person.username}` : person.display_name || "RAID User";
   const isPrivateLocked = person.profile_visibility === "private" && !person.is_following;
   const buttonLabel =
     busyUserId === person.id
@@ -153,7 +153,7 @@ export default function FriendsPage() {
         setUsersPage(pageNum);
       } catch (err) {
         if (err?.name !== "AbortError" && !signal?.aborted) {
-          setUsersError(err?.message || "Unable to search CineMate users.");
+          setUsersError(err?.message || "Unable to search RAID users.");
         }
       } finally {
         if (!signal?.aborted) setUsersLoading(false);
@@ -243,7 +243,7 @@ export default function FriendsPage() {
         <div>
           <h1>Find Friends</h1>
           <p className="muted">
-            Discover CineMate members, compare movie taste compatibility, and follow people you click with.
+            Discover RAID members, compare movie taste compatibility, and follow people you click with.
           </p>
         </div>
       </div>
@@ -309,7 +309,7 @@ export default function FriendsPage() {
           <div className="section-header">
             <div>
               <h2>Suggested Taste Matches</h2>
-              <p className="muted">Powered by your CineMate preference and watching compatibility.</p>
+              <p className="muted">Powered by your RAID preference and watching compatibility.</p>
             </div>
           </div>
 
@@ -371,7 +371,7 @@ export default function FriendsPage() {
 
         {usersLoading && users.length === 0 ? (
           <div className="card">
-            <p className="muted">Searching CineMate users...</p>
+            <p className="muted">Searching RAID users...</p>
           </div>
         ) : users.length === 0 ? (
           <div className="card empty-state">

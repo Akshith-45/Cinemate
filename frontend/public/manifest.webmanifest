@@ -1,0 +1,16 @@
+{
+  "name": "RAID",
+  "short_name": "RAID",
+  "description": "RAID — personalised movie and TV discovery, watch tracking, reviews, Cinematic Gist, Wrapped, and Movie Battles.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071C27",
+  "theme_color": "#071C27",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

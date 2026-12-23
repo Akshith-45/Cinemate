@@ -285,5 +285,11 @@ def run_model_comparison(
             "best_val_ndcg_at_k": val_ndcg,
         }
         (output_dir / "experiment_metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        convergence = {
+            name: list(getattr(model, "loss_history"))
+            for name, (model, _) in t_models.items()
+            if getattr(model, "loss_history", None)
+        }
+        (output_dir / "convergence_curves.json").write_text(json.dumps(convergence, indent=2), encoding="utf-8")
 
     return results

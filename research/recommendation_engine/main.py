@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from research.recommendation_engine.evaluation import run_model_comparison
+from research.recommendation_engine.evaluation import generate_all_charts, run_model_comparison
 from research.recommendation_engine.preprocessing import (
     FILTER_CATALOG,
     apply_all_collaborative_filters,
@@ -125,7 +125,28 @@ def _write_evaluation_report(
             f"{r['f1_at_k']:.4f} | {r['map_at_k']:.4f} | {r['ndcg_at_k']:.4f} | {r['hit_rate_at_k']:.4f} | "
             f"{rmse_s} | {mae_s} | {r['catalog_coverage']:.4f} | {r['diversity']:.4f} | {r['train_time_ms']:.2f} |"
         )
-    lines.append("")
+    lines.extend(
+        [
+            "",
+            "## Visualizations (Generated from Execution Outputs)",
+            "",
+            "### Ranking Metrics (Precision@K, Recall@K, NDCG@K)",
+            "![Ranking Metrics Comparison](../experiments/charts/ranking_metrics_comparison.svg)",
+            "",
+            "### Catalog Coverage vs. Intra-List Diversity",
+            "![Coverage vs Diversity](../experiments/charts/coverage_vs_diversity.svg)",
+            "",
+            "### Explicit Rating Prediction Error (RMSE & MAE)",
+            "![Rating Error Comparison](../experiments/charts/rating_error_comparison.svg)",
+            "",
+            "### Training Time Comparison",
+            "![Training Time Comparison](../experiments/charts/training_time_comparison.svg)",
+            "",
+            "### Training Loss Convergence Curves",
+            "![Convergence Curves](../experiments/charts/convergence_curves.svg)",
+            "",
+        ]
+    )
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -161,6 +182,13 @@ def run_full_research_workflow(
 
     exported_paths: dict[str, str] = {}
     if write_outputs:
+        convergence_path = results_dir / "convergence_curves.json" if results_dir else None
+        convergence_data = (
+            json.loads(convergence_path.read_text(encoding="utf-8"))
+            if convergence_path and convergence_path.exists()
+            else {}
+        )
+        generate_all_charts(comparison, convergence_data, BASE_DIR / "experiments" / "charts")
         exported_paths = export_sample_datasets(
             raw_movies_df,
             raw_interactions_df,

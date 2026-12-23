@@ -282,7 +282,7 @@ function ConversationView({
     return (
       <section className="cm-chat-main cm-chat-empty-state" aria-label="Conversation view">
         <div className="cm-empty-card">
-          <h3>CineMate Messages</h3>
+          <h3>RAID Messages</h3>
           <p className="muted">
             Pick a conversation on the left, search a friend, or start a new group chat.
           </p>

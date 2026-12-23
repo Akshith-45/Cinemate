@@ -57,7 +57,7 @@ export default function QuizResultScreen({
     (status === "victory" ? "MOGGER" : status === "draw" ? "EVEN MATCH" : `#${myRank}`);
 
   async function handleShare() {
-    const shareText = `CineMate Movie Battle (${room?.room_code || "MATCH"}): ${
+    const shareText = `RAID Movie Battle (${room?.room_code || "MATCH"}): ${
       status === "victory"
         ? `Victory over ${opponentLabel}!`
         : status === "draw"

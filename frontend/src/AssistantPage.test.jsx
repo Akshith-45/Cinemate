@@ -53,7 +53,7 @@ describe("AssistantPage optimization and UX", () => {
       </MemoryRouter>
     );
 
-    const input = screen.getByLabelText(/Message CineMate AI Assistant/i);
+    const input = screen.getByLabelText(/Message RAID AI Assistant/i);
     fireEvent.change(input, { target: { value: "First contact sci-fi" } });
     fireEvent.click(screen.getByRole("button", { name: /Ask AI/i }));
 

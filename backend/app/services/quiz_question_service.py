@@ -36,7 +36,7 @@ def _build_question_prompt(
 ) -> str:
     diff_label = "medium, hard, and expert" if difficulty == "mixed" else difficulty
     return (
-        f"You are creating competitive movie battle questions for CineMate about '{movie_title}'.\n"
+        f"You are creating competitive movie battle questions for RAID about '{movie_title}'.\n"
         f"Generate {count} non-trivial {diff_label} multiple-choice questions strictly grounded in the source context.\n"
         "Do NOT invent plot events, dialogue, or character motivations not supported by the source context.\n"
         "Every question MUST have 4 distinct options, 1 unambiguous correct_index (0-3), a concise explanation, "

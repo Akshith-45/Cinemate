@@ -373,7 +373,7 @@ def get_collaborative_recommendations(
             continue
         supporters = int(item["similar_user_support"])
         explanation = (
-            f"Enjoyed by {supporters} CineMate user(s) with similar taste and rating patterns."
+            f"Enjoyed by {supporters} RAID user(s) with similar taste and rating patterns."
             if item["item_similarity_score"] < 0.3
             else f"Popular among {supporters} user(s) with similar ratings to titles you enjoyed."
         )

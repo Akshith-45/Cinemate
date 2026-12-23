@@ -72,7 +72,7 @@ export default function CollectionsPage() {
         <div>
           <h1>Collections</h1>
           <p className="muted">
-            Curated movie and TV lists created by you and the CineMate community.
+            Curated movie and TV lists created by you and the RAID community.
           </p>
         </div>
         {isAuthenticated && (

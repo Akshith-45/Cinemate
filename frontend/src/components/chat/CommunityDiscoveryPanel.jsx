@@ -198,7 +198,7 @@ function CommunityDiscoveryPanel({
                   <span className="muted" style={{ fontSize: "0.78rem" }}>{comm.member_count} members</span>
                 </div>
                 <p className="muted" style={{ margin: 0, fontSize: "0.86rem" }}>
-                  {comm.description || "CineMate movie community"}
+                  {comm.description || "RAID movie community"}
                 </p>
                 <div>
                   {comm.is_member ? (

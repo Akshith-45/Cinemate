@@ -342,7 +342,7 @@ describe("Stage 4 Chat Interactions, Sharing, GIFs & Polls", () => {
     fireEvent.change(screen.getByPlaceholderText("YOU HAVE TO WATCH THIS!"), {
       target: { value: "Must watch!" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send in CineMate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send in RAID" }));
 
     expect(await screen.findByText("Shared to conversation!")).toBeTruthy();
     expect(mocks.sendChatMessage).toHaveBeenCalledWith("dm-1", {

@@ -43,6 +43,6 @@ def get_my_wrapped():
     )
     return success_response(
         data={"wrapped": data},
-        message="CineMate Wrapped generated.",
+        message="RAID Wrapped generated.",
         status_code=200,
     )

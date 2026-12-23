@@ -243,7 +243,7 @@ describe("CineMate Communication Redesign", () => {
     fireEvent.change(screen.getByPlaceholderText("YOU HAVE TO WATCH THIS!"), {
       target: { value: "Epic finale" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send in CineMate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send in RAID" }));
 
     await waitFor(() => {
       expect(mocks.sendChatMessage).toHaveBeenCalledWith("c1", {

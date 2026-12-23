@@ -206,7 +206,7 @@ export default function AdminDashboardPage() {
       <div className="card stack">
         <h1>Access Restricted</h1>
         <p className="muted">
-          Administrator privileges are required to view the CineMate Admin Dashboard.
+          Administrator privileges are required to view the RAID Admin Dashboard.
         </p>
         <div>
           <Link to="/" className="button button-secondary">
@@ -490,7 +490,7 @@ export default function AdminDashboardPage() {
       <aside className="admin-sidebar card stack-sm" aria-label="Admin navigation">
         <div className="stack-xs" style={{ paddingBottom: "0.75rem", borderBottom: "1px solid var(--cm-border)" }}>
           <span className="badge">Administration</span>
-          <strong style={{ fontSize: "1.1rem" }}>CineMate Console</strong>
+          <strong style={{ fontSize: "1.1rem" }}>RAID Console</strong>
           <span className="muted" style={{ fontSize: "0.8rem" }}>
             Signed in as @{user?.username || "admin"}
           </span>
@@ -531,7 +531,7 @@ export default function AdminDashboardPage() {
       <div className="admin-main stack-lg">
         <div className="page-header">
           <div>
-            <h1>CineMate Admin Dashboard</h1>
+            <h1>RAID Admin Dashboard</h1>
             <p className="muted">
               Platform analytics, user &amp; content moderation, catalog curation, AI monitoring, and audit logs.
             </p>
@@ -557,10 +557,10 @@ export default function AdminDashboardPage() {
         )}
 
       {activeTab === "overview" && (
-        <section className="stack-lg" aria-label="CineMate Analytics Overview">
+        <section className="stack-lg" aria-label="RAID Analytics Overview">
           {loading ? (
             <div className="card">
-              <p className="muted">Loading CineMate analytics...</p>
+              <p className="muted">Loading RAID analytics...</p>
             </div>
           ) : overview ? (
             <>
@@ -598,7 +598,7 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div className="card stack-xs">
-                  <span className="muted">Avg CineMate Rating</span>
+                  <span className="muted">Avg RAID Rating</span>
                   <strong style={{ fontSize: "1.6rem" }}>
                     {typeof overview.ratings?.average === "number"
                       ? `${overview.ratings.average.toFixed(2)} / 10`
@@ -607,7 +607,7 @@ export default function AdminDashboardPage() {
                   <span className="muted" style={{ fontSize: "0.84rem" }}>
                     {typeof overview.ratings?.movie_average === "number"
                       ? `Movies avg: ${overview.ratings.movie_average.toFixed(2)} / 10`
-                      : "Calculated from CineMate user ratings only"}
+                      : "Calculated from RAID user ratings only"}
                   </span>
                 </div>
               </div>
@@ -617,7 +617,7 @@ export default function AdminDashboardPage() {
                   <div>
                     <h2 style={{ margin: 0, fontSize: "1.1rem" }}>User Activity &amp; Engagement</h2>
                     <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.84rem" }}>
-                      Aggregated directly from CineMate watch, watchlist, review, and feedback records.
+                      Aggregated directly from RAID watch, watchlist, review, and feedback records.
                     </p>
                   </div>
                 </div>
@@ -648,9 +648,9 @@ export default function AdminDashboardPage() {
               <div className="card stack-sm">
                 <div className="section-header">
                   <div>
-                    <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Most-Rated Movies (CineMate Users)</h2>
+                    <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Most-Rated Movies (RAID Users)</h2>
                     <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.84rem" }}>
-                      Ranked strictly by CineMate user rating count and internal average rating.
+                      Ranked strictly by RAID user rating count and internal average rating.
                     </p>
                   </div>
                 </div>
@@ -664,7 +664,7 @@ export default function AdminDashboardPage() {
                           <th style={{ padding: "0.55rem 0.4rem" }}>#</th>
                           <th style={{ padding: "0.55rem 0.4rem" }}>Movie</th>
                           <th style={{ padding: "0.55rem 0.4rem" }}>User Ratings</th>
-                          <th style={{ padding: "0.55rem 0.4rem" }}>Avg CineMate Rating</th>
+                          <th style={{ padding: "0.55rem 0.4rem" }}>Avg RAID Rating</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -762,7 +762,7 @@ export default function AdminDashboardPage() {
                       : "Account Inspection"}
                   </h3>
                   <p className="muted" style={{ margin: "0.2rem 0 0", fontSize: "0.84rem" }}>
-                    Read-only administrative view of account metadata, status, and CineMate activity.
+                    Read-only administrative view of account metadata, status, and RAID activity.
                   </p>
                 </div>
                 <button
@@ -1065,7 +1065,7 @@ export default function AdminDashboardPage() {
           {inspectCatalogLoading ? (
             <div className="card" role="status" aria-busy="true">
               <p className="muted" style={{ margin: 0 }}>
-                Fetching TMDB metadata and local CineMate stats...
+                Fetching TMDB metadata and local RAID stats...
               </p>
             </div>
           ) : inspectCatalogError ? (
@@ -1127,7 +1127,7 @@ export default function AdminDashboardPage() {
           ) : !hasSearchedCatalog ? (
             <div className="card empty-state">
               <p className="muted" style={{ margin: 0 }}>
-                Enter a TMDB ID and click Inspect Metadata to preview title details and local CineMate stats.
+                Enter a TMDB ID and click Inspect Metadata to preview title details and local RAID stats.
               </p>
             </div>
           ) : null}
@@ -1291,7 +1291,7 @@ export default function AdminDashboardPage() {
           <div className="card stack-xs">
             <h3 className="card-title">Application Opening Sound</h3>
             <p className="muted">
-              Configure the optional opening sound played once per user session when CineMate loads.
+              Configure the optional opening sound played once per user session when RAID loads.
             </p>
             <div className="row-actions">
               <button

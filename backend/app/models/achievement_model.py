@@ -25,7 +25,7 @@ DEFAULT_ACHIEVEMENT_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "achievement_id": "first_watch",
         "name": "First Watch",
-        "description": "Log your first completed movie on CineMate.",
+        "description": "Log your first completed movie on RAID.",
         "category": "watching",
         "tier": "bronze",
         "points": 15,
@@ -178,7 +178,7 @@ DEFAULT_ACHIEVEMENT_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "achievement_id": "first_review",
         "name": "First Review",
-        "description": "Publish your first active review on CineMate.",
+        "description": "Publish your first active review on RAID.",
         "category": "social",
         "tier": "bronze",
         "points": 20,
@@ -208,7 +208,7 @@ DEFAULT_ACHIEVEMENT_CATALOG: tuple[dict[str, Any], ...] = (
     {
         "achievement_id": "movie_companion",
         "name": "Movie Companion",
-        "description": "Follow 3 fellow CineMate members.",
+        "description": "Follow 3 fellow RAID members.",
         "category": "social",
         "tier": "bronze",
         "points": 25,

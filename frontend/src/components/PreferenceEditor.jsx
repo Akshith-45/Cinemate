@@ -243,7 +243,7 @@ export default function PreferenceEditor({
       <div>
         <h2>{mode === "onboarding" ? "Tell Us Your Movie Taste" : "Explicit Taste Preferences"}</h2>
         <p className="muted">
-          Pick what you love (and what you want to avoid) to personalise CineMate right away.
+          Pick what you love (and what you want to avoid) to personalise RAID right away.
           Your explicit picks stay separate from your automatic watch &amp; verdict profile.
         </p>
       </div>

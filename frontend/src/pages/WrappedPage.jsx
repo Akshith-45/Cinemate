@@ -44,7 +44,7 @@ export default function WrappedPage() {
         }
       } catch (err) {
         if (err?.name !== "AbortError" && !signal?.aborted) {
-          setError(err?.message || "Unable to load CineMate Wrapped.");
+          setError(err?.message || "Unable to load RAID Wrapped.");
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
@@ -71,7 +71,7 @@ export default function WrappedPage() {
         {
           id: "cover",
           kicker: "Chapter 1 · Opening Credits",
-          title: wrapped.period?.label || "CineMate Wrapped",
+          title: wrapped.period?.label || "RAID Wrapped",
           body: (
             <div className="stack">
               <p className="overview-text">
@@ -254,11 +254,11 @@ export default function WrappedPage() {
         {
           id: "personality",
           kicker: "Chapter 8 · Overall Cinematic Personality (All-Time)",
-          title: personality.title || "Your CineMate Gist",
+          title: personality.title || "Your RAID Gist",
           body: (
             <div className="stack-sm">
               <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-                Based on your overall CineMate history (all-time Gist).
+                Based on your overall RAID history (all-time Gist).
               </p>
               {personality.punchline && (
                 <p className="overview-text" style={{ fontStyle: "italic" }}>
@@ -312,7 +312,7 @@ export default function WrappedPage() {
     <div className="stack-lg wrapped-page">
       <div className="page-header">
         <div>
-          <h1>CineMate Wrapped</h1>
+          <h1>RAID Wrapped</h1>
           <p className="muted">
             Your real viewing history, taste evolution, and cinematic personality recap.
           </p>
@@ -398,13 +398,13 @@ export default function WrappedPage() {
 
       {loading ? (
         <div className="card">
-          <p className="muted">Rolling your CineMate Wrapped reel...</p>
+          <p className="muted">Rolling your RAID Wrapped reel...</p>
         </div>
       ) : !wrapped || wrapped.insufficient_data ? (
         <div className="card empty-state stack-sm">
           <h2 style={{ margin: 0 }}>No Completed Watches in This Period</h2>
           <p className="muted">
-            Log completed movies or TV shows in this period to unlock your personalised CineMate Wrapped story.
+            Log completed movies or TV shows in this period to unlock your personalised RAID Wrapped story.
           </p>
           <div>
             <Link to="/" className="button">

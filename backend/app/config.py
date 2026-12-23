@@ -48,7 +48,7 @@ def _env_bool(name: str, default: bool) -> bool:
 class BaseConfig:
     """Base configuration shared across all environments."""
 
-    APP_NAME: str = "CineMate API"
+    APP_NAME: str = "RAID API"
     APP_VERSION: str = "0.2.0"
     ENV_NAME: str = "base"
 

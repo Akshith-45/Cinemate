@@ -372,7 +372,7 @@ def _build_minimal_evidence_fallback(
 
     facts: list[str] = []
     if watched:
-        facts.append(f"Logged {watched} watched title{'s' if watched != 1 else ''} on CineMate.")
+        facts.append(f"Logged {watched} watched title{'s' if watched != 1 else ''} on RAID.")
     if rewatches and most_rewatched:
         facts.append(f"Rewatched '{most_rewatched}' ({rewatches} total rewatch{'es' if rewatches != 1 else ''}).")
     if top_genres:
@@ -390,7 +390,7 @@ def _build_minimal_evidence_fallback(
     headline = (
         f"{top_genres[0]} Regular"
         if top_genres
-        else (f"{top_directors[0]} Follower" if top_directors else "CineMate Watchlist Regular")
+        else (f"{top_directors[0]} Follower" if top_directors else "RAID Watchlist Regular")
     )
     return _normalize_ai_output(
         {
@@ -430,14 +430,14 @@ def _insufficient_activity_gist(
             "required_signals": max(1, int(min_signals_required)),
         },
         "headline": "Still in the Opening Credits",
-        "vibe_summary": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) so CineMate Gist has real receipts to work with.",
+        "vibe_summary": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) so RAID Gist has real receipts to work with.",
         "narrative": f"Not enough cinematic activity yet ({min(total_signals, min_signals_required)}/{min_signals_required} signals logged). Watch, rate, rewatch, like, or review titles and come back for the full Gist.",
         "observations": [],
         "tags": [],
         "verdict_line": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) to unlock your Cinematic Gist.",
         # Compatibility fields
         "title": "Still in the Opening Credits",
-        "allegation": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) so CineMate Gist has real receipts to work with.",
+        "allegation": f"Log at least {min_signals_required} cinematic signals (watches, ratings, rewatches, likes, or reviews) so RAID Gist has real receipts to work with.",
         "roast": f"Not enough cinematic activity yet ({min(total_signals, min_signals_required)}/{min_signals_required} signals logged). Watch, rate, rewatch, like, or review titles and come back for the full Gist.",
         "allegations": [],
         "obsessions": [],

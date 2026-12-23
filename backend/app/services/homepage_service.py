@@ -29,7 +29,7 @@ SECTION_DEFINITIONS: dict[str, dict[str, str]] = {
     },
     "people_with_your_taste": {
         "title": "People With Your Taste Also Enjoyed",
-        "subtitle": "Discoveries from CineMate viewers with matching rating patterns.",
+        "subtitle": "Discoveries from RAID viewers with matching rating patterns.",
     },
     "hidden_gems": {
         "title": "Hidden Gems for Your Taste",

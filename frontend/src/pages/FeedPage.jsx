@@ -119,7 +119,7 @@ export default function FeedPage() {
       ) : items.length === 0 ? (
         <div className="card empty-state stack-sm">
           <p className="muted">
-            Your feed is quiet right now. Follow other CineMate members to see what they are watching and reviewing!
+            Your feed is quiet right now. Follow other RAID members to see what they are watching and reviewing!
           </p>
           <div>
             <Link to="/friends" className="button">
@@ -131,7 +131,7 @@ export default function FeedPage() {
         <div className="stack-sm">
           {items.map((entry) => {
             const actor = entry.actor || {};
-            const actorName = actor.display_name || (actor.username ? `@${actor.username}` : "CineMate User");
+            const actorName = actor.display_name || (actor.username ? `@${actor.username}` : "RAID User");
             const media = entry.media;
             const mediaPath =
               media && (media.media_type === "tv" ? `/tv/${media.tmdb_id}` : `/movies/${media.tmdb_id}`);

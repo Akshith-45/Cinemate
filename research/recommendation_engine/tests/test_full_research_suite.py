@@ -250,3 +250,33 @@ def test_metrics_and_full_13_model_comparison(prepared_data):
     hybrid_row = next(r for r in results if r["model"] == "Hybrid Engine")
     assert hybrid_row["train_time_ms"] > 0.0
     assert all(r["evaluated_users"] > 0 for r in results)
+
+
+def test_convergence_history_and_svg_chart_generation(prepared_data, tmp_path):
+    import json
+    from pathlib import Path
+    from research.recommendation_engine.evaluation import generate_all_charts
+
+    prep, feats = prepared_data
+    bpr = BPRRecommender(n_factors=6, n_epochs=6, seed=7).fit(feats.train_implicit_matrix)
+    fm = FactorizationMachineRecommender(n_factors=6, n_epochs=6, seed=7).fit(
+        feats.train_rating_matrix,
+        feats.item_feature_matrix,
+    )
+    assert len(bpr.loss_history) == 6
+    assert len(fm.loss_history) == 6
+
+    out_dir = tmp_path / "results"
+    charts_dir = tmp_path / "charts"
+    results = run_model_comparison(prep.movies_df, feats, top_k=5, seed=7, output_dir=out_dir)
+    conv_file = out_dir / "convergence_curves.json"
+    assert conv_file.exists()
+    conv = json.loads(conv_file.read_text(encoding="utf-8"))
+    assert "BPR-MF" in conv and "Factorization Machine" in conv and "Neural CF - NeuMF (NumPy)" in conv
+
+    written = generate_all_charts(results, conv, charts_dir)
+    assert len(written) == 5
+    for path_str in written.values():
+        svg_text = Path(path_str).read_text(encoding="utf-8")
+        assert svg_text.startswith("<svg ")
+        assert "</svg>" in svg_text

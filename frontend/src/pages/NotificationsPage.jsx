@@ -171,7 +171,7 @@ export default function NotificationsPage({ onUnreadCountChange = null }) {
           {items.map((notif) => {
             const sender = notif.sender || {};
             const senderLabel =
-              sender.username ? `@${sender.username}` : sender.display_name || "CineMate User";
+              sender.username ? `@${sender.username}` : sender.display_name || "RAID User";
             return (
               <div
                 key={notif.id}

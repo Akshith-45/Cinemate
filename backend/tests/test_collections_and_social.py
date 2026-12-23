@@ -474,3 +474,84 @@ def test_social_follow_search_suggestions_and_privacy(db_app, monkeypatch):
     prof_c_after_priv = client_b.get(f"/api/users/{user_c['id']}").get_json()["data"]["user"]
     assert prof_c_after_priv["is_following"] is True
     assert prof_c_after_priv["stats"]["followers_count"] == 2
+
+
+def test_follow_request_notifications_authz_and_concurrency(db_app, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from app.extensions import mongo
+    from app.models import create_follow_request_record
+
+    client_a = db_app.test_client()
+    client_b = db_app.test_client()
+    client_c = db_app.test_client()
+
+    user_a, csrf_a = _login_user(
+        client_a, monkeypatch, sub="fr-a", email="fra@example.com", name="Req A", username="req_a"
+    )
+    user_b, csrf_b = _login_user(
+        client_b, monkeypatch, sub="fr-b", email="frb@example.com", name="Req B", username="req_b"
+    )
+    user_c, csrf_c = _login_user(
+        client_c, monkeypatch, sub="fr-c", email="frc@example.com", name="Priv C", username="priv_c"
+    )
+
+    assert (
+        client_c.patch(
+            "/api/users/privacy",
+            json={"profile_visibility": "private"},
+            headers={"X-CSRF-Token": csrf_c},
+        ).status_code
+        == 200
+    )
+
+    # Send follow request A -> C and verify notification
+    assert (
+        client_a.post(
+            f"/api/users/{user_c['id']}/follow",
+            headers={"X-CSRF-Token": csrf_a},
+        ).status_code
+        == 201
+    )
+    notif_c = client_c.get("/api/notifications").get_json()["data"]["items"]
+    assert any(n["notification_type"] == "follow_request" for n in notif_c)
+
+    # Third party B cannot accept or decline A's request to C
+    assert (
+        client_b.post(
+            f"/api/users/follow-requests/{user_a['id']}/accept",
+            headers={"X-CSRF-Token": csrf_b},
+        ).status_code
+        == 404
+    )
+    assert (
+        client_b.post(
+            f"/api/users/follow-requests/{user_a['id']}/decline",
+            headers={"X-CSRF-Token": csrf_b},
+        ).status_code
+        == 404
+    )
+
+    # C accepts A's request and A receives follow_request_accepted notification
+    assert (
+        client_c.post(
+            f"/api/users/follow-requests/{user_a['id']}/accept",
+            headers={"X-CSRF-Token": csrf_c},
+        ).status_code
+        == 200
+    )
+    notif_a = client_a.get("/api/notifications").get_json()["data"]["items"]
+    assert any(n["notification_type"] == "follow_request_accepted" for n in notif_a)
+
+    # Concurrent follow requests B -> C only persist a single request document
+    with db_app.app_context():
+        def _send():
+            try:
+                return create_follow_request_record(user_b["id"], user_c["id"])
+            except Exception as exc:
+                return type(exc).__name__
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes = list(pool.map(lambda _: _send(), range(4)))
+        assert sum(1 for o in outcomes if isinstance(o, dict)) == 1
+        count = mongo.get_db()["follow_requests"].count_documents({})
+        assert count == 1

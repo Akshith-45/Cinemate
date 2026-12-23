@@ -406,7 +406,7 @@ export default function ProfilePage() {
     );
   }
 
-  const displayName = profileUser?.display_name || "CineMate Member";
+  const displayName = profileUser?.display_name || "RAID Member";
   const username = profileUser?.username;
   const joinedLabel = formatJoinedDate(profileUser?.created_at);
   const stats = profileUser?.stats || {};

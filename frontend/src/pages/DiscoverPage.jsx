@@ -490,7 +490,7 @@ export default function DiscoverPage() {
                 Explore Title
               </Link>
               <Link to="/assistant" className="button button-secondary">
-                Ask CineMate AI
+                Ask RAID AI
               </Link>
               {spotlightCandidates.length > 1 && (
                 <button
@@ -517,14 +517,14 @@ export default function DiscoverPage() {
               No Major Theatrical Releases Verified Today
             </h2>
             <p className="hero-spotlight-overview">
-              Explore movies currently in theatres below or ask CineMate AI for personalised recommendations.
+              Explore movies currently in theatres below or ask RAID AI for personalised recommendations.
             </p>
             <div className="row-actions">
               <Link to="/genres" className="button">
                 Browse Genres
               </Link>
               <Link to="/assistant" className="button button-secondary">
-                Ask CineMate AI
+                Ask RAID AI
               </Link>
             </div>
           </div>

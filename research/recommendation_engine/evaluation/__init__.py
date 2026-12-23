@@ -13,10 +13,12 @@ from research.recommendation_engine.evaluation.metrics import (
     rmse,
 )
 from research.recommendation_engine.evaluation.model_comparison import run_model_comparison
+from research.recommendation_engine.evaluation.visualization import generate_all_charts
 
 __all__ = [
     "catalog_coverage",
     "f1_at_k",
+    "generate_all_charts",
     "hit_rate_at_k",
     "intra_list_diversity",
     "mae",

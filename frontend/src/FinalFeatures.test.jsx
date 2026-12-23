@@ -134,7 +134,7 @@ describe("CineMate final features UI", () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByLabelText(/Message CineMate AI Assistant/i), {
+    fireEvent.change(screen.getByLabelText(/Message RAID AI Assistant/i), {
       target: { value: "Space sci-fi" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Ask AI/i }));

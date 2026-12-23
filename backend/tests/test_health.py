@@ -12,7 +12,7 @@ def test_health_endpoint_returns_healthy_status(client):
     payload = response.get_json()
     assert payload["status"] == "success"
     assert payload["data"]["status"] == "healthy"
-    assert payload["data"]["service"] == "CineMate API"
+    assert payload["data"]["service"] == "RAID API"
     assert payload["meta"]["request_id"]
 
 

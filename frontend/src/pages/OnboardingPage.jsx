@@ -114,7 +114,7 @@ export default function OnboardingPage() {
         <div>
           <h1>Complete Your Profile</h1>
           <p className="muted">
-            Step 1 of 2 &mdash; Choose a unique CineMate username and regional preferences.
+            Step 1 of 2 &mdash; Choose a unique RAID username and regional preferences.
           </p>
         </div>
 

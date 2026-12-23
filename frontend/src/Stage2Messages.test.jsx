@@ -331,7 +331,7 @@ describe("Stage 2 Direct Messaging UI & Interactions", () => {
     );
 
     // Search user and start DM
-    fireEvent.change(screen.getByLabelText("Search CineMate users"), { target: { value: "roopa" } });
+    fireEvent.change(screen.getByLabelText("Search RAID users"), { target: { value: "roopa" } });
     expect(await screen.findByText("Roopa")).toBeTruthy();
     fireEvent.click(screen.getByText("Roopa"));
 

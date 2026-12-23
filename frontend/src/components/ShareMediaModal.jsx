@@ -220,8 +220,8 @@ export default function ShareMediaModal({
     if (typeof navigator === "undefined" || typeof navigator.share !== "function") return;
     try {
       await navigator.share({
-        title: `${title} on CineMate`,
-        text: `Check out ${title} on CineMate!`,
+        title: `${title} on RAID`,
+        text: `Check out ${title} on RAID!`,
         url: window.location.href,
       });
     } catch {
@@ -330,7 +330,7 @@ export default function ShareMediaModal({
                 type="search"
                 value={recipientQuery}
                 onChange={(e) => setRecipientQuery(e.target.value)}
-                placeholder="Search CineMate users..."
+                placeholder="Search RAID users..."
                 aria-label="Search user to share with"
               />
               {searchingUsers && <span className="muted" style={{ fontSize: "0.78rem" }}>Searching users...</span>}
@@ -408,7 +408,7 @@ export default function ShareMediaModal({
                   ? "Sending..."
                   : selectedNewUser
                     ? "Send Message Request"
-                    : "Send in CineMate"}
+                    : "Send in RAID"}
               </button>
               {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
                 <button type="button" className="button button-secondary" onClick={handleNativeShare}>

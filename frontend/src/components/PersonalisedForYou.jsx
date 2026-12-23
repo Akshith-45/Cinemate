@@ -134,7 +134,7 @@ export default function PersonalisedForYou() {
                   or review titles to unlock deeper personalisation.
                 </>
               ) : (
-                "Personalised recommendations, explanations, and Hidden Gems tailored to your CineMate taste."
+                "Personalised recommendations, explanations, and Hidden Gems tailored to your RAID taste."
               )}
             </p>
           </div>

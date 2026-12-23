@@ -20,7 +20,7 @@ def check_backend_health():
     payload = get_backend_health(current_app.config)
     return success_response(
         data=payload,
-        message="CineMate backend is running.",
+        message="RAID backend is running.",
         status_code=200,
     )
 
@@ -54,7 +54,7 @@ def check_readiness():
     db = get_database_health()
     return success_response(
         data={"status": "ready", "config": cfg.get("status"), "database": db.get("connected")},
-        message="CineMate backend is ready.",
+        message="RAID backend is ready.",
         status_code=200,
     )
 

@@ -137,8 +137,8 @@ function DirectMessagesSidebar({
           type="search"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search CineMate users..."
-          aria-label="Search CineMate users"
+          placeholder="Search RAID users..."
+          aria-label="Search RAID users"
         />
       </div>
 
@@ -196,7 +196,7 @@ function DirectMessagesSidebar({
                     <div key={req.id} className="cm-request-card">
                       <div className="cm-conv-main" onClick={() => onSelectConversation?.(req.id)}>
                         <strong className="cm-conv-name">
-                          {other?.display_name || other?.username || "CineMate User"}
+                          {other?.display_name || other?.username || "RAID User"}
                         </strong>
                         {other?.username && (
                           <span className="cm-conv-preview">@{other.username} · Pending request</span>
@@ -242,7 +242,7 @@ function DirectMessagesSidebar({
                     >
                       <div className="cm-conv-main">
                         <strong className="cm-conv-name">
-                          {other?.display_name || other?.username || "CineMate User"}
+                          {other?.display_name || other?.username || "RAID User"}
                         </strong>
                         <span className="cm-conv-preview">
                           Status: {req.request_status === "declined" ? "Declined" : "Pending acceptance"}

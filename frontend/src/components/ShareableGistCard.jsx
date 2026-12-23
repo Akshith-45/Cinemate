@@ -11,14 +11,14 @@ export default function ShareableGistCard({ gist, user }) {
   const allegations = (gistBody?.observations || gistBody?.allegations || []).slice(0, 3);
   const displayTitle = gistBody?.headline || gistBody?.title || "";
   const displayPunchline = gistBody?.verdict_line || gistBody?.punchline || gistBody?.vibe_summary || "";
-  const handle = user?.username ? `@${user.username}` : user?.display_name || "CineMate Member";
+  const handle = user?.username ? `@${user.username}` : user?.display_name || "RAID Member";
 
   function buildShareText() {
     const parts = [
-      `My CineMate Cinematic Personality: "${displayTitle}"`,
+      `My RAID Cinematic Personality: "${displayTitle}"`,
       displayPunchline ? `"${displayPunchline}"` : "",
       showGenres && topGenres.length > 0 ? `Top Genres: ${topGenres.join(", ")}` : "",
-      showHandle ? `— ${handle} on CineMate` : "— CineMate",
+      showHandle ? `— ${handle} on RAID` : "— RAID",
       window.location.origin,
     ].filter(Boolean);
     return parts.join("\n");
@@ -47,7 +47,7 @@ export default function ShareableGistCard({ gist, user }) {
     // Brand
     ctx.fillStyle = "#60a5fa";
     ctx.font = "bold 24px sans-serif";
-    ctx.fillText("CINEMATE · CINEMATIC GIST", 56, 72);
+    ctx.fillText("RAID · CINEMATIC GIST", 56, 72);
 
     if (showHandle) {
       ctx.fillStyle = "#cbd5e1";
@@ -99,7 +99,7 @@ export default function ShareableGistCard({ gist, user }) {
       const dataUrl = canvas.toDataURL("image/png");
       const link = document.createElement("a");
       link.href = dataUrl;
-      link.download = "cinemate-gist-card.png";
+      link.download = "raid-gist-card.png";
       link.click();
       setShareStatus("Gist card PNG downloaded.");
     } catch {
@@ -112,7 +112,7 @@ export default function ShareableGistCard({ gist, user }) {
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: `CineMate Gist: ${gistBody?.title || ""}`,
+          title: `RAID Gist: ${gistBody?.title || ""}`,
           text,
           url: window.location.href,
         });
@@ -159,7 +159,7 @@ export default function ShareableGistCard({ gist, user }) {
 
       <div className="gist-share-card stack-sm" data-testid="shareable-gist-card">
         <div className="gist-share-brand">
-          <span>CINEMATE &middot; CINEMATIC GIST</span>
+          <span>RAID &middot; CINEMATIC GIST</span>
           {showHandle && <span>{handle}</span>}
         </div>
         <h3 className="gist-share-title">{gistBody?.title}</h3>

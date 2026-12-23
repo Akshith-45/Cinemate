@@ -43,6 +43,7 @@ RESERVED_USERNAMES: frozenset[str] = frozenset(
         "user",
         "users",
         "cinemate",
+    "raid",
         "moderator",
         "mod",
         "staff",

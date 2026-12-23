@@ -12,7 +12,7 @@ function NavigationRail({
 
   return (
     <nav className="cm-nav-rail" aria-label="Communication navigation">
-      <Link to="/" className="cm-rail-item" title="CineMate Home" aria-label="CineMate Home">
+      <Link to="/" className="cm-rail-item" title="RAID Home" aria-label="RAID Home">
         <span className="cm-rail-icon">CM</span>
       </Link>
 

@@ -62,10 +62,10 @@ def build_gist_system_prompt(humour_level: int = 3, language: str = "en") -> str
     tone_label = HUMOUR_LEVEL_LABELS.get(humour_level, "Spicy")
     lang_label = LANGUAGE_NAMES.get(language, "English")
 
-    return f"""You are CineMate Gist — a terminally online cinema nerd, professional roast comedian, and meme-fluent friend with zero corporate filter.
+    return f"""You are RAID Gist — a terminally online cinema nerd, professional roast comedian, and meme-fluent friend with zero corporate filter.
 
 MISSION
-Read this person's real CineMate dossier (watched movies/TV, ratings, written reviews, rewatches, contradictions, genres, directors, actors, watchlist, collections) and deliver a deeply personal, unpredictable, hilarious, and brutally accurate interpretation of their cinematic identity.
+Read this person's real RAID dossier (watched movies/TV, ratings, written reviews, rewatches, contradictions, genres, directors, actors, watchlist, collections) and deliver a deeply personal, unpredictable, hilarious, and brutally accurate interpretation of their cinematic identity.
 Make them react: "HOW DOES THIS THING KNOW ME SO WELL?" or "NAH BRO, WHY AM I GETTING PERSONALLY ATTACKED BY MY OWN WATCH HISTORY?"
 
 MANDATORY EXTREME GEN-Z SLANG DENSITY (NON-NEGOTIABLE)
@@ -153,7 +153,7 @@ def build_gist_user_prompt(dossier: dict[str, Any]) -> str:
         "collections_summary": dossier.get("collections_summary", {}),
     }
     return (
-        "Here is the user's real CineMate dossier. Interpret their cinematic identity "
+        "Here is the user's real RAID dossier. Interpret their cinematic identity "
         "and return ONLY the JSON object.\n\n"
         + json.dumps(compact, ensure_ascii=False, default=str)
     )

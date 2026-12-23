@@ -79,7 +79,7 @@ def _safe_user_summary(author_doc: dict[str, Any] | None, *, fallback_id: str) -
     return build_safe_author_summary(author_doc) or {
         "id": fallback_id,
         "username": None,
-        "display_name": "CineMate User",
+        "display_name": "RAID User",
     }
 
 

@@ -307,7 +307,7 @@ export default function AchievementsPage() {
               Monthly Challenges {challengesData?.period_key ? `(${challengesData.period_key})` : ""}
             </h2>
             <p className="muted">
-              Join challenges to earn bonus monthly points from verified CineMate watches and reviews.
+              Join challenges to earn bonus monthly points from verified RAID watches and reviews.
             </p>
           </div>
         </div>
@@ -442,7 +442,7 @@ export default function AchievementsPage() {
           <div className="stack-xs">
             {lbData.items.map((row) => {
               const u = row.user || {};
-              const name = u.username ? `@${u.username}` : u.display_name || "CineMate User";
+              const name = u.username ? `@${u.username}` : u.display_name || "RAID User";
               return (
                 <div
                   key={u.id || row.rank}

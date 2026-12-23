@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { fetchUnreadNotificationCount } from "../api/notificationApi";
 import { useAuth } from "../context/AuthContext";
 import OpeningSoundController from "./OpeningSoundController";
+import RaidLogo from "./RaidLogo";
 
 function isPathActive(pathname, match) {
   if (match === "/") {
@@ -127,8 +128,7 @@ export default function Layout() {
           <div className="cm-header-row-1">
             <div className="cm-header-left">
               <Link to="/" className="cm-brand">
-                <span className="cm-brand-mark" aria-hidden="true">CM</span>
-                <span className="cm-brand-name">CineMate</span>
+                <RaidLogo size={28} />
               </Link>
             </div>
 
@@ -236,7 +236,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <footer className="app-footer container">
-        <span>CineMate &middot; Movie Discovery, Authentication &amp; Security</span>
+        <span>RAID &middot; Movie Discovery, Authentication &amp; Security</span>
         <span className="cm-footer-links">
           <OpeningSoundController />
           <Link to="/status" className="cm-footer-link">System Status</Link>

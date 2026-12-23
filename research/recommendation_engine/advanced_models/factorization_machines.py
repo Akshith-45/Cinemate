@@ -30,6 +30,7 @@ class FactorizationMachineRecommender:
         self.n_items: int = 0
         self.item_features_dense: np.ndarray = np.empty((0, 0), dtype=np.float64)
         self.seen_mask: np.ndarray = np.empty((0, 0), dtype=bool)
+        self.loss_history: list[float] = []
 
     def _build_feature_vector(self, user_idx: int, item_idx: int) -> np.ndarray:
         feat_dim = self.n_users + self.n_items + self.item_features_dense.shape[1]
@@ -49,6 +50,7 @@ class FactorizationMachineRecommender:
 
     def fit(self, rating_matrix: csr_matrix, item_feature_matrix: csr_matrix) -> "FactorizationMachineRecommender":
         rng = np.random.default_rng(self.seed)
+        self.loss_history = []
         self.n_users, self.n_items = rating_matrix.shape
         self.seen_mask = rating_matrix.toarray() > 0.0
         self.item_features_dense = item_feature_matrix.toarray().astype(np.float64)
@@ -70,6 +72,7 @@ class FactorizationMachineRecommender:
         indices = np.arange(len(coo.data))
         for _ in range(self.n_epochs):
             rng.shuffle(indices)
+            sq_err = 0.0
             for idx in indices:
                 u = int(coo.row[idx])
                 i = int(coo.col[idx])
@@ -80,12 +83,15 @@ class FactorizationMachineRecommender:
                 vx = x_nz @ self.V[nz]
                 pair = 0.5 * float(np.sum(vx * vx - (x_nz * x_nz) @ (self.V[nz] * self.V[nz])))
                 pred = self.w0 + float(x_nz @ self.w[nz]) + pair
-                err = np.clip(pred - r, -5.0, 5.0)
+                raw_err = pred - r
+                sq_err += raw_err * raw_err
+                err = np.clip(raw_err, -5.0, 5.0)
 
                 self.w0 -= self.lr * err
                 self.w[nz] -= self.lr * (err * x_nz + self.reg * self.w[nz])
                 grad_v = x_nz[:, None] * (vx[None, :] - x_nz[:, None] * self.V[nz])
                 self.V[nz] -= self.lr * (err * grad_v + self.reg * self.V[nz])
+            self.loss_history.append(round(float(np.sqrt(sq_err / len(coo.data))), 6))
         return self
 
     def predict_user_scores(self, user_idx: int) -> np.ndarray:

@@ -52,7 +52,7 @@ function MessageBubble({
   const username = resolvedSender?.username?.trim() || "";
   const senderName = isBot
     ? "CineBot"
-    : displayName || (username ? `@${username}` : isOwn ? "You" : "CineMate User");
+    : displayName || (username ? `@${username}` : isOwn ? "You" : "RAID User");
   const senderHandle = !isBot && displayName && username ? `@${username}` : "";
   const reactions = Object.entries(message.reactions || {}).filter(
     ([, users]) => Array.isArray(users) && users.length > 0

@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="863" viewBox="0 0 920 863" role="img" aria-label="Ranking Metrics Comparison (Precision@K, Recall@K, NDCG@K)">
+  <style>
+    .bg { fill: #0f172a; }
+    .panel { fill: #111827; stroke: #334155; stroke-width: 1; }
+    .title { fill: #f8fafc; font: 700 16px system-ui, -apple-system, sans-serif; }
+    .subtitle { fill: #94a3b8; font: 400 12px system-ui, -apple-system, sans-serif; }
+    .label { fill: #e2e8f0; font: 500 11.5px system-ui, -apple-system, sans-serif; }
+    .val { fill: #cbd5e1; font: 500 10.5px ui-monospace, SFMono-Regular, monospace; }
+    .axis { stroke: #475569; stroke-width: 1; }
+    .grid { stroke: #1e293b; stroke-width: 1; stroke-dasharray: 3,3; }
+  </style>
+  <rect class="bg" x="0" y="0" width="920" height="863" rx="10" />
+  <text class="title" x="24" y="32">Ranking Metrics Comparison (Precision@K, Recall@K, NDCG@K)</text>
+  <text class="subtitle" x="24" y="50">Synthetic Research Benchmark (Chronological Train/Val/Test Split, Untouched Test Set)</text>
+  <rect x="24" y="62" width="12" height="12" rx="2" fill="#2563eb" />
+  <text class="label" x="42" y="72">Precision@K</text>
+  <rect x="159" y="62" width="12" height="12" rx="2" fill="#10b981" />
+  <text class="label" x="177" y="72">Recall@K</text>
+  <rect x="294" y="62" width="12" height="12" rx="2" fill="#f59e0b" />
+  <text class="label" x="312" y="72">NDCG@K</text>
+  <line class="grid" x1="225.0" y1="80" x2="225.0" y2="839" />
+  <text class="val" x="225.0" y="853" text-anchor="middle">0.0000</text>
+  <line class="grid" x1="378.8" y1="80" x2="378.8" y2="839" />
+  <text class="val" x="378.8" y="853" text-anchor="middle">0.0764</text>
+  <line class="grid" x1="532.5" y1="80" x2="532.5" y2="839" />
+  <text class="val" x="532.5" y="853" text-anchor="middle">0.1527</text>
+  <line class="grid" x1="686.2" y1="80" x2="686.2" y2="839" />
+  <text class="val" x="686.2" y="853" text-anchor="middle">0.2291</text>
+  <line class="grid" x1="840.0" y1="80" x2="840.0" y2="839" />
+  <text class="val" x="840.0" y="853" text-anchor="middle">0.3054</text>
+  <text class="label" x="215" y="111.5" text-anchor="end">Popularity Baseline (Train)</text>
+  <rect x="225" y="86" width="18.3" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="249.3" y="96">0.0091</text>
+  <rect x="225" y="101" width="183.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="414.0" y="111">0.0909</text>
+  <rect x="225" y="116" width="183.0" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="414.0" y="126">0.0909</text>
+  <text class="label" x="215" y="168.5" text-anchor="end">User-Based CF (Pearson)</text>
+  <rect x="225" y="143" width="12.3" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="243.3" y="153">0.0061</text>
+  <rect x="225" y="158" width="122.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="353.0" y="168">0.0606</text>
+  <rect x="225" y="173" width="48.1" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="279.1" y="183">0.0239</text>
+  <text class="label" x="215" y="225.5" text-anchor="end">Item-Based CF (Adj. Cosine)</text>
+  <rect x="225" y="200" width="30.6" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="261.6" y="210">0.0152</text>
+  <rect x="225" y="215" width="305.1" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="536.1" y="225">0.1515</text>
+  <rect x="225" y="230" width="102.5" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="333.5" y="240">0.0509</text>
+  <text class="label" x="215" y="282.5" text-anchor="end">Truncated SVD</text>
+  <rect x="225" y="257" width="30.6" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="261.6" y="267">0.0152</text>
+  <rect x="225" y="272" width="305.1" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="536.1" y="282">0.1515</text>
+  <rect x="225" y="287" width="100.7" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="331.7" y="297">0.0500</text>
+  <text class="label" x="215" y="339.5" text-anchor="end">Biased Matrix Factorization</text>
+  <rect x="225" y="314" width="24.4" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="255.4" y="324">0.0121</text>
+  <rect x="225" y="329" width="244.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="475.0" y="339">0.1212</text>
+  <rect x="225" y="344" width="113.0" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="344.0" y="354">0.0561</text>
+  <text class="label" x="215" y="396.5" text-anchor="end">Implicit ALS</text>
+  <rect x="225" y="371" width="12.3" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="243.3" y="381">0.0061</text>
+  <rect x="225" y="386" width="122.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="353.0" y="396">0.0606</text>
+  <rect x="225" y="401" width="50.9" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="281.9" y="411">0.0253</text>
+  <text class="label" x="215" y="453.5" text-anchor="end">BPR-MF</text>
+  <rect x="225" y="428" width="12.3" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="243.3" y="438">0.0061</text>
+  <rect x="225" y="443" width="122.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="353.0" y="453">0.0606</text>
+  <rect x="225" y="458" width="50.9" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="281.9" y="468">0.0253</text>
+  <text class="label" x="215" y="510.5" text-anchor="end">Factorization Machine</text>
+  <rect x="225" y="485" width="12.3" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="243.3" y="495">0.0061</text>
+  <rect x="225" y="500" width="122.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="353.0" y="510">0.0606</text>
+  <rect x="225" y="515" width="38.5" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="269.5" y="525">0.0191</text>
+  <text class="label" x="215" y="567.5" text-anchor="end">Neural CF - GMF (NumPy)</text>
+  <rect x="225" y="542" width="36.6" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="267.6" y="552">0.0182</text>
+  <rect x="225" y="557" width="366.1" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="597.1" y="567">0.1818</text>
+  <rect x="225" y="572" width="219.1" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="450.1" y="582">0.1088</text>
+  <text class="label" x="215" y="624.5" text-anchor="end">Neural CF - MLP (NumPy)</text>
+  <rect x="225" y="599" width="30.6" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="261.6" y="609">0.0152</text>
+  <rect x="225" y="614" width="305.1" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="536.1" y="624">0.1515</text>
+  <rect x="225" y="629" width="111.2" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="342.2" y="639">0.0552</text>
+  <text class="label" x="215" y="681.5" text-anchor="end">Neural CF - NeuMF (NumPy)</text>
+  <rect x="225" y="656" width="18.3" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="249.3" y="666">0.0091</text>
+  <rect x="225" y="671" width="183.0" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="414.0" y="681">0.0909</text>
+  <rect x="225" y="686" width="108.9" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="339.9" y="696">0.0541</text>
+  <text class="label" x="215" y="738.5" text-anchor="end">Content-Based (TF-IDF)</text>
+  <rect x="225" y="713" width="55.0" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="286.0" y="723">0.0273</text>
+  <rect x="225" y="728" width="549.1" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="780.1" y="738">0.2727</text>
+  <rect x="225" y="743" width="214.9" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="445.9" y="753">0.1067</text>
+  <text class="label" x="215" y="795.5" text-anchor="end">Hybrid Engine</text>
+  <rect x="225" y="770" width="36.6" height="11" rx="2" fill="#2563eb" />
+  <text class="val" x="267.6" y="780">0.0182</text>
+  <rect x="225" y="785" width="366.1" height="11" rx="2" fill="#10b981" />
+  <text class="val" x="597.1" y="795">0.1818</text>
+  <rect x="225" y="800" width="159.1" height="11" rx="2" fill="#f59e0b" />
+  <text class="val" x="390.1" y="810">0.0790</text>
+</svg>

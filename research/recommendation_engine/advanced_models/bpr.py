@@ -27,9 +27,11 @@ class BPRRecommender:
         self.V: np.ndarray = np.empty((0, 0), dtype=np.float64)
         self.item_bias: np.ndarray = np.empty(0, dtype=np.float64)
         self.seen_mask: np.ndarray = np.empty((0, 0), dtype=bool)
+        self.loss_history: list[float] = []
 
     def fit(self, implicit_matrix: csr_matrix) -> "BPRRecommender":
         rng = np.random.default_rng(self.seed)
+        self.loss_history = []
         n_users, n_items = implicit_matrix.shape
         dense = implicit_matrix.toarray()
         self.seen_mask = dense > 0.0
@@ -48,14 +50,17 @@ class BPRRecommender:
 
         samples_per_epoch = sum(len(user_pos[u]) for u in valid_users) * 2
         for _ in range(self.n_epochs):
+            epoch_loss = 0.0
             for _ in range(samples_per_epoch):
                 u = int(valid_users[rng.integers(0, len(valid_users))])
                 i = int(user_pos[u][rng.integers(0, len(user_pos[u]))])
                 j = int(user_neg[u][rng.integers(0, len(user_neg[u]))])
 
                 x_uij = (self.item_bias[i] - self.item_bias[j]) + float(self.U[u] @ (self.V[i] - self.V[j]))
-                # sigmoid(-x_uij)
-                grad_sig = 1.0 / (1.0 + np.exp(np.clip(x_uij, -20.0, 20.0)))
+                # sigmoid(-x_uij) and -log(sigmoid(x_uij)) = log(1 + exp(-x_uij))
+                clipped_x = float(np.clip(x_uij, -20.0, 20.0))
+                grad_sig = 1.0 / (1.0 + np.exp(clipped_x))
+                epoch_loss += float(np.log1p(np.exp(-clipped_x)))
 
                 u_vec = self.U[u].copy()
                 vi_vec = self.V[i].copy()
@@ -66,6 +71,7 @@ class BPRRecommender:
                 self.U[u] += self.lr * (grad_sig * (vi_vec - vj_vec) - self.reg * u_vec)
                 self.V[i] += self.lr * (grad_sig * u_vec - self.reg * vi_vec)
                 self.V[j] += self.lr * (-grad_sig * u_vec - self.reg * vj_vec)
+            self.loss_history.append(round(epoch_loss / max(samples_per_epoch, 1), 6))
         return self
 
     def predict_user_scores(self, user_idx: int) -> np.ndarray:

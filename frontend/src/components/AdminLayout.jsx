@@ -1,4 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
+import RaidLogo from "./RaidLogo";
 import { useAuth } from "../context/AuthContext";
 
 export default function AdminLayout() {
@@ -11,7 +12,7 @@ export default function AdminLayout() {
         <div className="container admin-header-inner">
           <div className="admin-header-left">
             <Link to="/admin" className="admin-brand">
-              CineMate
+              <RaidLogo size={24} />
             </Link>
             <span className="admin-header-badge">Admin</span>
             {isAuthenticated && user?.role === "admin" && (
@@ -60,7 +61,7 @@ export default function AdminLayout() {
       </main>
 
       <footer className="app-footer container">
-        <span>CineMate &middot; Administration Console</span>
+        <span>RAID &middot; Administration Console</span>
       </footer>
     </div>
   );

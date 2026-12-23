@@ -9,19 +9,19 @@ export default function ShareableWrappedCard({ wrapped, user }) {
   const stats = wrapped?.viewing_stats || {};
   const prefs = wrapped?.preferences || {};
   const personality = wrapped?.personality || {};
-  const periodLabel = wrapped?.period?.label || "CineMate Wrapped";
+  const periodLabel = wrapped?.period?.label || "RAID Wrapped";
   const topGenre = prefs.top_genres?.[0]?.name || "Eclectic";
   const topDirector = prefs.favourite_directors?.[0]?.name || "";
-  const handle = user?.username ? `@${user.username}` : user?.display_name || "CineMate Member";
+  const handle = user?.username ? `@${user.username}` : user?.display_name || "RAID Member";
 
   function buildShareText() {
     const lines = [
-      `My ${periodLabel} on CineMate`,
+      `My ${periodLabel} on RAID`,
       showStats
         ? `${stats.unique_movies_watched ?? 0} Movies · ${stats.unique_tv_watched ?? 0} TV Shows · ${stats.total_rewatches ?? 0} Rewatches · Top Genre: ${topGenre}`
         : "",
       showPersonality && personality.title ? `Personality: "${personality.title}"` : "",
-      showHandle ? `— ${handle}` : "— CineMate",
+      showHandle ? `— ${handle}` : "— RAID",
       window.location.origin,
     ].filter(Boolean);
     return lines.join("\n");
@@ -47,7 +47,7 @@ export default function ShareableWrappedCard({ wrapped, user }) {
 
     ctx.fillStyle = "#60a5fa";
     ctx.font = "bold 24px sans-serif";
-    ctx.fillText(`CINEMATE · ${periodLabel.toUpperCase()}`, 56, 72);
+    ctx.fillText(`RAID · ${periodLabel.toUpperCase()}`, 56, 72);
 
     if (showHandle) {
       ctx.fillStyle = "#cbd5e1";
@@ -104,7 +104,7 @@ export default function ShareableWrappedCard({ wrapped, user }) {
       const dataUrl = canvas.toDataURL("image/png");
       const link = document.createElement("a");
       link.href = dataUrl;
-      link.download = "cinemate-wrapped.png";
+      link.download = "raid-wrapped.png";
       link.click();
       setStatusMsg("Wrapped PNG card downloaded.");
     } catch {
@@ -172,7 +172,7 @@ export default function ShareableWrappedCard({ wrapped, user }) {
 
       <div className="gist-share-card stack-sm" data-testid="shareable-wrapped-card">
         <div className="gist-share-brand">
-          <span>CINEMATE &middot; {periodLabel.toUpperCase()}</span>
+          <span>RAID &middot; {periodLabel.toUpperCase()}</span>
           {showHandle && <span>{handle}</span>}
         </div>
         {showStats && (

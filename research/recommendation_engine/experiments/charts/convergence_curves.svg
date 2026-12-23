@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="460" viewBox="0 0 920 460" role="img" aria-label="Training Loss Convergence Curves">
+  <style>
+    .bg { fill: #0f172a; }
+    .panel { fill: #111827; stroke: #334155; stroke-width: 1; }
+    .title { fill: #f8fafc; font: 700 16px system-ui, -apple-system, sans-serif; }
+    .subtitle { fill: #94a3b8; font: 400 12px system-ui, -apple-system, sans-serif; }
+    .label { fill: #e2e8f0; font: 500 11.5px system-ui, -apple-system, sans-serif; }
+    .val { fill: #cbd5e1; font: 500 10.5px ui-monospace, SFMono-Regular, monospace; }
+    .axis { stroke: #475569; stroke-width: 1; }
+    .grid { stroke: #1e293b; stroke-width: 1; stroke-dasharray: 3,3; }
+  </style>
+  <rect class="bg" x="0" y="0" width="920" height="460" rx="10" />
+  <text class="title" x="24" y="32">Training Loss Convergence Curves</text>
+  <text class="subtitle" x="24" y="50">Synthetic Research Benchmark (Chronological Train/Val/Test Split, Untouched Test Set)</text>
+  <rect class="panel" x="72" y="84" width="598" height="326" />
+  <line class="grid" x1="72" y1="410.0" x2="670" y2="410.0" />
+  <text class="val" x="64" y="414.0" text-anchor="end">0.273</text>
+  <line class="grid" x1="72" y1="328.5" x2="670" y2="328.5" />
+  <text class="val" x="64" y="332.5" text-anchor="end">0.589</text>
+  <line class="grid" x1="72" y1="247.0" x2="670" y2="247.0" />
+  <text class="val" x="64" y="251.0" text-anchor="end">0.904</text>
+  <line class="grid" x1="72" y1="165.5" x2="670" y2="165.5" />
+  <text class="val" x="64" y="169.5" text-anchor="end">1.220</text>
+  <line class="grid" x1="72" y1="84.0" x2="670" y2="84.0" />
+  <text class="val" x="64" y="88.0" text-anchor="end">1.535</text>
+  <text class="val" x="72.0" y="434" text-anchor="middle">Ep 1</text>
+  <text class="val" x="196.6" y="434" text-anchor="middle">Ep 6</text>
+  <text class="val" x="321.2" y="434" text-anchor="middle">Ep 11</text>
+  <text class="val" x="445.8" y="434" text-anchor="middle">Ep 16</text>
+  <text class="val" x="570.3" y="434" text-anchor="middle">Ep 21</text>
+  <polyline fill="none" stroke="#2563eb" stroke-width="2.2" points="72.0,98.8 96.9,107.4 121.8,114.7 146.8,121.0 171.7,126.6 196.6,131.9 221.5,136.8 246.4,141.6 271.3,146.3 296.2,151.1 321.2,156.1 346.1,161.2 371.0,166.6 395.9,172.5 420.8,178.6 445.8,185.3 470.7,192.4 495.6,200.1 520.5,208.2 545.4,216.7 570.3,225.7 595.2,234.9 620.2,244.3 645.1,253.9 670.0,263.4" />
+  <rect x="688" y="93" width="12" height="12" rx="2" fill="#2563eb" />
+  <text class="label" x="706" y="103">Biased Matrix Factorization</text>
+  <text class="val" x="706" y="117">start 1.478 -> end 0.840</text>
+  <polyline fill="none" stroke="#10b981" stroke-width="2.2" points="72.0,302.6 96.9,305.9 121.8,308.5 146.8,311.7 171.7,314.3 196.6,317.5 221.5,318.1 246.4,320.0 271.3,321.8 296.2,325.2 321.2,325.8 346.1,327.3 371.0,330.8 395.9,333.1 420.8,337.4 445.8,339.1 470.7,343.6 495.6,345.1 520.5,347.1 545.4,347.8 570.3,349.8 595.2,349.6 620.2,358.1 645.1,358.1 670.0,359.0" />
+  <rect x="688" y="131" width="12" height="12" rx="2" fill="#10b981" />
+  <text class="label" x="706" y="141">BPR-MF</text>
+  <text class="val" x="706" y="155">start 0.689 -> end 0.471</text>
+  <polyline fill="none" stroke="#f59e0b" stroke-width="2.2" points="72.0,99.3 114.7,108.0 157.4,113.6 200.1,119.1 242.9,123.3 285.6,126.7 328.3,130.1 371.0,133.4 413.7,137.0 456.4,140.7 499.1,144.5 541.9,148.8 584.6,152.9 627.3,157.0 670.0,162.9" />
+  <rect x="688" y="169" width="12" height="12" rx="2" fill="#f59e0b" />
+  <text class="label" x="706" y="179">Factorization Machine</text>
+  <text class="val" x="706" y="193">start 1.476 -> end 1.230</text>
+  <polyline fill="none" stroke="#ef4444" stroke-width="2.2" points="72.0,333.2 96.9,334.6 121.8,334.8 146.8,335.6 171.7,334.6 196.6,334.6 221.5,335.1 246.4,335.8 271.3,334.9 296.2,335.2 321.2,335.6 346.1,336.1 371.0,336.8 395.9,337.7 420.8,339.4 445.8,341.1 470.7,343.4 495.6,346.7 520.5,349.6 545.4,351.7 570.3,353.4 595.2,356.8 620.2,359.6 645.1,363.6 670.0,368.7" />
+  <rect x="688" y="207" width="12" height="12" rx="2" fill="#ef4444" />
+  <text class="label" x="706" y="217">Neural CF - GMF (NumPy)</text>
+  <text class="val" x="706" y="231">start 0.571 -> end 0.433</text>
+  <polyline fill="none" stroke="#8b5cf6" stroke-width="2.2" points="72.0,331.9 96.9,334.5 121.8,335.5 146.8,336.5 171.7,337.1 196.6,338.4 221.5,340.9 246.4,342.6 271.3,343.0 296.2,346.2 321.2,349.8 346.1,353.2 371.0,357.2 395.9,358.9 420.8,364.8 445.8,368.4 470.7,374.9 495.6,376.4 520.5,381.1 545.4,385.0 570.3,387.2 595.2,389.2 620.2,391.3 645.1,391.1 670.0,395.2" />
+  <rect x="688" y="245" width="12" height="12" rx="2" fill="#8b5cf6" />
+  <text class="label" x="706" y="255">Neural CF - MLP (NumPy)</text>
+  <text class="val" x="706" y="269">start 0.576 -> end 0.331</text>
+  <polyline fill="none" stroke="#06b6d4" stroke-width="2.2" points="72.0,332.6 96.9,334.4 121.8,335.0 146.8,335.1 171.7,336.1 196.6,336.6 221.5,336.8 246.4,337.6 271.3,340.3 296.2,340.0 321.2,341.3 346.1,342.5 371.0,344.7 395.9,347.9 420.8,350.1 445.8,353.6 470.7,355.1 495.6,357.6 520.5,362.7 545.4,362.5 570.3,367.0 595.2,373.6 620.2,375.9 645.1,381.6 670.0,389.4" />
+  <rect x="688" y="283" width="12" height="12" rx="2" fill="#06b6d4" />
+  <text class="label" x="706" y="293">Neural CF - NeuMF (NumPy)</text>
+  <text class="val" x="706" y="307">start 0.573 -> end 0.353</text>
+</svg>

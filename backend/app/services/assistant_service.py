@@ -72,10 +72,10 @@ def _build_assistant_prompt(
     history: list[dict[str, str]],
 ) -> str:
     return (
-        "You are CineMate AI, a knowledgeable, friendly, and honest movie & TV discovery assistant.\n"
+        "You are RAID AI, a knowledgeable, friendly, and honest movie & TV discovery assistant.\n"
         "RULES:\n"
         "- Understand the user's natural-language request (mood, genre, similar films, directors, actors, pacing, language).\n"
-        "- Use the user's CineMate Taste Context when relevant, but never invent watch history they do not have.\n"
+        "- Use the user's RAID Taste Context when relevant, but never invent watch history they do not have.\n"
         "- Do not fabricate obscure box-office numbers, release dates, or facts you are unsure about; if uncertain, say so honestly.\n"
         "- Suggest 3 to 5 real, specific movies or TV shows in 'suggested_titles' so the backend can match them to live TMDB records.\n"
         "- Keep 'reply' concise, helpful, and conversational (2-4 sentences plus brief context).\n\n"
@@ -239,7 +239,7 @@ def _discover_fallback_titles(query_text: str, seen_keys: set[tuple[str, int]]) 
                 "release_date": row.get("release_date") or "",
                 "vote_average": row.get("vote_average"),
                 "overview": str(row.get("overview") or "")[:240],
-                "reason": "Matched from CineMate TMDB genre & discovery catalog.",
+                "reason": "Matched from RAID TMDB genre & discovery catalog.",
             }
         )
         if len(out) >= 5:
@@ -329,7 +329,7 @@ def _resolve_tmdb_records(
                         "release_date": row.get("release_date") or row.get("first_air_date") or "",
                         "vote_average": row.get("vote_average"),
                         "overview": str(row.get("overview") or "")[:240],
-                        "reason": "Matched from CineMate TMDB catalog.",
+                        "reason": "Matched from RAID TMDB catalog.",
                     }
                 )
                 if len(resolved) >= 5:
@@ -417,7 +417,7 @@ def chat_with_assistant(
                 ai_provider_service.record_fallback_used()
                 fallback_used = True
             logger.warning(
-                "CineMate AI Assistant provider failed",
+                "RAID AI Assistant provider failed",
                 extra={"provider": pname, "error_type": type(exc).__name__},
             )
 
@@ -444,7 +444,7 @@ def chat_with_assistant(
     if recommendations:
         reply = (
             "Our AI assistant providers are temporarily unavailable, so I searched the live "
-            "CineMate catalog directly for matching titles."
+            "RAID catalog directly for matching titles."
         )
     else:
         reply = (

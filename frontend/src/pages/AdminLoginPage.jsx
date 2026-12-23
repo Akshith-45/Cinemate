@@ -58,13 +58,13 @@ export default function AdminLoginPage() {
       <aside className="cm-auth-hero">
         <div>
           <span className="cm-discover-kicker">Restricted Administration</span>
-          <h2>CineMate Administration Console</h2>
+          <h2>RAID Administration Console</h2>
           <p className="muted">
             Monitor real platform analytics, manage accounts, moderate community reviews, and audit system health.
           </p>
           <ul className="cm-auth-feature-list">
             <li>&#10022; Server-verified administrator RBAC</li>
-            <li>&#10022; Live CineMate-only ratings &amp; user metrics</li>
+            <li>&#10022; Live RAID-only ratings &amp; user metrics</li>
             <li>&#10022; Immutable audit logging &amp; AI provider health</li>
           </ul>
         </div>
@@ -76,7 +76,7 @@ export default function AdminLoginPage() {
       <section className="cm-auth-panel">
         <div className="stack-xs">
           <span className="badge">Restricted Access</span>
-          <h1 style={{ margin: "0.25rem 0" }}>CineMate Admin Sign In</h1>
+          <h1 style={{ margin: "0.25rem 0" }}>RAID Admin Sign In</h1>
           <p className="muted" style={{ margin: 0 }}>
             Sign in with a verified administrator account to access platform controls.
           </p>

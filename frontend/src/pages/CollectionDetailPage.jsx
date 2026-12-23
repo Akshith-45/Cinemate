@@ -185,7 +185,7 @@ export default function CollectionDetailPage() {
                   <Link to={`/users/${collection.owner.id}`} className="nav-link">
                     {collection.owner.username
                       ? `@${collection.owner.username}`
-                      : collection.owner.display_name || "CineMate User"}
+                      : collection.owner.display_name || "RAID User"}
                   </Link>
                 </>
               )}

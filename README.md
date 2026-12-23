@@ -1,6 +1,6 @@
-# CineMate
+# RAID
 
-CineMate is a full-stack movie & TV discovery, recommendation, social networking, quiz battle, and AI-powered platform built with a **React (Vite)** frontend and **Python Flask** REST API backend backed by **MongoDB Atlas**.
+RAID (formerly CineMate) is a full-stack movie & TV discovery, recommendation, social networking, quiz battle, and AI-powered platform built with a **React (Vite)** frontend and **Python Flask** REST API backend backed by **MongoDB Atlas**.
 
 ---
 
@@ -8,8 +8,8 @@ CineMate is a full-stack movie & TV discovery, recommendation, social networking
 
 - **Movie & TV Discovery**: Trending Spotlight (currently playing theatrical releases), Discover filters, Genre discovery, People/Cast/Director pages, Watchmode + TMDB hybrid **Where to Watch** streaming availability (default `IN`).
 - **Unified Intelligent Recommendations**: Relationship-aware feed (Prequels, Direct Sequels, Same Franchise/Universe, Related Characters, Same Language, Same Director, Combined Cast Similarity) with strict release-eligibility filtering (excluding unreleased titles from regular recommendations) and personalised homepage shelves (`For You`, `Your Next Obsession`, `Hidden Gems`, `Because You Love These Genres`).
-- **Social, Reviews & Collections**: Watched/Rewatch/Watchlist/Likes, 1–10 ratings, CineMate Verdicts, reviews & nested comments, custom shareable Collections, Friends & Activity Feed, real-time Notifications.
-- **CineMate AI, Gist & Wrapped**: Gemini-powered Cinematic Gist (5 humour levels, English/Hindi/Hinglish, Groq fallback, shareable PNG/text card), CineMate AI Assistant, CineMate Wrapped, Achievements & Monthly Challenges, and Multiplayer Movie Battles (Quiz Rooms).
+- **Social, Reviews & Collections**: Watched/Rewatch/Watchlist/Likes, 1–10 ratings, RAID Verdicts, reviews & nested comments, custom shareable Collections, Friends (Instagram-style follow & private follow requests) & Activity Feed, real-time Notifications.
+- **RAID AI, Gist & Wrapped**: Gemini-powered Cinematic Gist (5 humour levels, English/Hindi/Hinglish, Groq fallback, shareable PNG/text card), RAID AI Assistant, RAID Wrapped, Achievements & Monthly Challenges, and Multiplayer Movie Battles (Quiz Rooms).
 - **Security & Admin Console**: HttpOnly cookie sessions (`cm_session`), double-submit CSRF (`cm_csrf` + `X-CSRF-Token`), Google OAuth 2.0 (`state` + `nonce`), password auth + reset, NoSQL/XSS/file-upload validation, sliding-window rate limiting, and dedicated Admin Dashboard (`/admin/login` -> `/admin`).
 
 ---

@@ -166,7 +166,7 @@ async function executeFetch(path, options = {}) {
       });
     }
     throw new ApiError(
-      "Unable to reach the CineMate backend. Ensure Flask is running and CORS is configured.",
+      "Unable to reach the RAID backend. Ensure Flask is running and CORS is configured.",
       { code: "NETWORK_ERROR" }
     );
   } finally {

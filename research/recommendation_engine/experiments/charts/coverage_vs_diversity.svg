@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="668" viewBox="0 0 920 668" role="img" aria-label="Catalog Coverage vs. Intra-List Diversity">
+  <style>
+    .bg { fill: #0f172a; }
+    .panel { fill: #111827; stroke: #334155; stroke-width: 1; }
+    .title { fill: #f8fafc; font: 700 16px system-ui, -apple-system, sans-serif; }
+    .subtitle { fill: #94a3b8; font: 400 12px system-ui, -apple-system, sans-serif; }
+    .label { fill: #e2e8f0; font: 500 11.5px system-ui, -apple-system, sans-serif; }
+    .val { fill: #cbd5e1; font: 500 10.5px ui-monospace, SFMono-Regular, monospace; }
+    .axis { stroke: #475569; stroke-width: 1; }
+    .grid { stroke: #1e293b; stroke-width: 1; stroke-dasharray: 3,3; }
+  </style>
+  <rect class="bg" x="0" y="0" width="920" height="668" rx="10" />
+  <text class="title" x="24" y="32">Catalog Coverage vs. Intra-List Diversity</text>
+  <text class="subtitle" x="24" y="50">Synthetic Research Benchmark (Chronological Train/Val/Test Split, Untouched Test Set)</text>
+  <rect x="24" y="62" width="12" height="12" rx="2" fill="#06b6d4" />
+  <text class="label" x="42" y="72">Catalog Coverage</text>
+  <rect x="159" y="62" width="12" height="12" rx="2" fill="#8b5cf6" />
+  <text class="label" x="177" y="72">Intra-List Diversity</text>
+  <line class="grid" x1="225.0" y1="80" x2="225.0" y2="644" />
+  <text class="val" x="225.0" y="658" text-anchor="middle">0.0000</text>
+  <line class="grid" x1="378.8" y1="80" x2="378.8" y2="644" />
+  <text class="val" x="378.8" y="658" text-anchor="middle">0.2625</text>
+  <line class="grid" x1="532.5" y1="80" x2="532.5" y2="644" />
+  <text class="val" x="532.5" y="658" text-anchor="middle">0.5250</text>
+  <line class="grid" x1="686.2" y1="80" x2="686.2" y2="644" />
+  <text class="val" x="686.2" y="658" text-anchor="middle">0.7875</text>
+  <line class="grid" x1="840.0" y1="80" x2="840.0" y2="644" />
+  <text class="val" x="840.0" y="658" text-anchor="middle">1.0500</text>
+  <text class="label" x="215" y="104.0" text-anchor="end">Popularity Baseline (Train)</text>
+  <rect x="225" y="86" width="71.9" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="302.9" y="96">0.1228</text>
+  <rect x="225" y="101" width="468.3" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="699.3" y="111">0.7996</text>
+  <text class="label" x="215" y="146.0" text-anchor="end">User-Based CF (Pearson)</text>
+  <rect x="225" y="128" width="359.6" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="590.6" y="138">0.6140</text>
+  <rect x="225" y="143" width="458.8" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="689.8" y="153">0.7833</text>
+  <text class="label" x="215" y="188.0" text-anchor="end">Item-Based CF (Adj. Cosine)</text>
+  <rect x="225" y="170" width="513.8" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="744.8" y="180">0.8772</text>
+  <rect x="225" y="185" width="448.5" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="679.5" y="195">0.7657</text>
+  <text class="label" x="215" y="230.0" text-anchor="end">Truncated SVD</text>
+  <rect x="225" y="212" width="431.6" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="662.6" y="222">0.7368</text>
+  <rect x="225" y="227" width="489.2" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="720.2" y="237">0.8352</text>
+  <text class="label" x="215" y="272.0" text-anchor="end">Biased Matrix Factorization</text>
+  <rect x="225" y="254" width="159.3" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="390.3" y="264">0.2719</text>
+  <rect x="225" y="269" width="479.0" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="710.0" y="279">0.8178</text>
+  <text class="label" x="215" y="314.0" text-anchor="end">Implicit ALS</text>
+  <rect x="225" y="296" width="488.1" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="719.1" y="306">0.8333</text>
+  <rect x="225" y="311" width="470.2" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="701.2" y="321">0.8027</text>
+  <text class="label" x="215" y="356.0" text-anchor="end">BPR-MF</text>
+  <rect x="225" y="338" width="174.7" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="405.7" y="348">0.2982</text>
+  <rect x="225" y="353" width="496.1" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="727.1" y="363">0.8470</text>
+  <text class="label" x="215" y="398.0" text-anchor="end">Factorization Machine</text>
+  <rect x="225" y="380" width="123.3" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="354.3" y="390">0.2105</text>
+  <rect x="225" y="395" width="426.8" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="657.8" y="405">0.7287</text>
+  <text class="label" x="215" y="440.0" text-anchor="end">Neural CF - GMF (NumPy)</text>
+  <rect x="225" y="422" width="344.2" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="575.2" y="432">0.5877</text>
+  <rect x="225" y="437" width="435.6" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="666.6" y="447">0.7437</text>
+  <text class="label" x="215" y="482.0" text-anchor="end">Neural CF - MLP (NumPy)</text>
+  <rect x="225" y="464" width="436.7" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="667.7" y="474">0.7456</text>
+  <rect x="225" y="479" width="446.4" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="677.4" y="489">0.7622</text>
+  <text class="label" x="215" y="524.0" text-anchor="end">Neural CF - NeuMF (NumPy)</text>
+  <rect x="225" y="506" width="472.7" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="703.7" y="516">0.8070</text>
+  <rect x="225" y="521" width="455.5" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="686.5" y="531">0.7777</text>
+  <text class="label" x="215" y="566.0" text-anchor="end">Content-Based (TF-IDF)</text>
+  <rect x="225" y="548" width="580.6" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="811.6" y="558">0.9912</text>
+  <rect x="225" y="563" width="228.9" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="459.9" y="573">0.3908</text>
+  <text class="label" x="215" y="608.0" text-anchor="end">Hybrid Engine</text>
+  <rect x="225" y="590" width="560.0" height="11" rx="2" fill="#06b6d4" />
+  <text class="val" x="791.0" y="600">0.9561</text>
+  <rect x="225" y="605" width="269.3" height="11" rx="2" fill="#8b5cf6" />
+  <text class="val" x="500.3" y="615">0.4598</text>
+</svg>

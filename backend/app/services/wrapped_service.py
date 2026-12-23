@@ -621,7 +621,7 @@ def build_user_wrapped(
             },
             "personality": {
                 "scope": "lifetime",
-                "scope_label": "Overall CineMate Personality (All-Time)",
+                "scope_label": "Overall RAID Personality (All-Time)",
                 "title": gist_doc.get("title", ""),
                 "punchline": gist_doc.get("punchline", ""),
                 "allegations": list(gist_doc.get("allegations") or [])[:3],
@@ -652,7 +652,7 @@ def build_user_wrapped(
     except PyMongoError as exc:
         logger.warning("Failed to build CineMate Wrapped", extra={"error_type": type(exc).__name__})
         raise AppError(
-            message="Unable to calculate CineMate Wrapped right now.",
+            message="Unable to calculate RAID Wrapped right now.",
             status_code=503,
             code="DATABASE_UNAVAILABLE",
         ) from exc

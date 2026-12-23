@@ -9,6 +9,7 @@ import {
 import { normalizeLoginIdentifier } from "../utils/loginIdentifier";
 import { setCsrfToken } from "../api/client";
 import GoogleLoginButton from "../components/GoogleLoginButton";
+import RaidLogo from "../components/RaidLogo";
 import { useAuth } from "../context/AuthContext";
 
 export default function LoginPage() {
@@ -182,19 +183,18 @@ export default function LoginPage() {
       <aside className="cm-auth-hero">
         <div className="stack-sm">
           <div className="cm-brand">
-            <span className="cm-brand-mark" aria-hidden="true">CM</span>
-            <span>CineMate</span>
+            <RaidLogo size={28} />
           </div>
           <h2 className="cm-auth-tagline">R.A.I.D into the world of cinema</h2>
         </div>
         <span className="muted" style={{ fontSize: "0.8rem" }}>
-          CineMate
+          RAID
         </span>
       </aside>
 
       <section className="cm-auth-panel">
         <div>
-          <h1 style={{ margin: "0 0 0.35rem" }}>Sign in to CineMate</h1>
+          <h1 style={{ margin: "0 0 0.35rem" }}>Sign in to RAID</h1>
           <p className="muted" style={{ margin: 0 }}>
             Access your watchlist, reviews, and movie battles.
           </p>

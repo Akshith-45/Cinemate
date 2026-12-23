@@ -163,7 +163,7 @@ export default function QuizLobbyPage() {
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1>CineMate Movie Battles</h1>
+          <h1>RAID Movie Battles</h1>
           <p className="muted">
             Pick movies, invite friends, and compete in timed movie-specific rounds.
           </p>

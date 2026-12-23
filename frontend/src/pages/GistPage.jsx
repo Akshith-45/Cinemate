@@ -103,7 +103,7 @@ export default function GistPage() {
         </div>
         <div className="row-actions">
           <Link to="/wrapped" className="button button-secondary">
-            Open CineMate Wrapped
+            Open RAID Wrapped
           </Link>
           <button
             type="button"

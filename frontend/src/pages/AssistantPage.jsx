@@ -20,7 +20,7 @@ function buildWelcomeMessage(isAuthenticated) {
     id: "welcome",
     role: "assistant",
     content: isAuthenticated
-      ? "Ask me for movie or TV recommendations by mood, genre, director, or vibe — I'll use your CineMate taste profile and link directly to real titles."
+      ? "Ask me for movie or TV recommendations by mood, genre, director, or vibe — I'll use your RAID taste profile and link directly to real titles."
       : "Ask me for movie or TV recommendations by mood, genre, director, or vibe. Sign in anytime for personalised picks from your watch history.",
     recommendations: [],
     meta: null,
@@ -82,7 +82,7 @@ const AssistantMessageBubble = memo(function AssistantMessageBubble({ msg }) {
   return (
     <div className={`assistant-bubble ${msg.role === "user" ? "is-user" : "is-assistant"}`}>
       <div className="assistant-bubble-header">
-        <strong>{msg.role === "user" ? "You" : "CineMate AI"}</strong>
+        <strong>{msg.role === "user" ? "You" : "RAID AI"}</strong>
         {msg.meta && (
           <span className="muted" style={{ fontSize: "0.75rem" }}>
             {msg.meta.personalized ? "Personalised · " : ""}
@@ -213,7 +213,7 @@ export default function AssistantPage() {
         ]);
       } catch (err) {
         setLastFailedPrompt(text);
-        setError(err?.message || "CineMate AI Assistant is temporarily unavailable.");
+        setError(err?.message || "RAID AI Assistant is temporarily unavailable.");
       } finally {
         setLoading(false);
       }
@@ -237,9 +237,9 @@ export default function AssistantPage() {
     <div className="stack-lg">
       <div className="page-header">
         <div>
-          <h1>CineMate AI Assistant</h1>
+          <h1>RAID AI Assistant</h1>
           <p className="muted">
-            Conversational movie &amp; TV discovery grounded in live TMDB records and your CineMate taste.
+            Conversational movie &amp; TV discovery grounded in live TMDB records and your RAID taste.
           </p>
         </div>
         {messages.length > 1 && (
@@ -292,9 +292,9 @@ export default function AssistantPage() {
 
           {loading && (
             <div className="assistant-bubble is-assistant" aria-live="polite">
-              <strong>CineMate AI</strong>
+              <strong>RAID AI</strong>
               <p className="muted cm-typing-row" style={{ margin: "0.35rem 0 0" }}>
-                <span>Searching CineMate &amp; thinking</span>
+                <span>Searching RAID &amp; thinking</span>
                 <span className="cm-typing-dots" aria-hidden="true">
                   <span />
                   <span />
@@ -318,7 +318,7 @@ export default function AssistantPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask for movies by mood, genre, actor, director, or vibe..."
-            aria-label="Message CineMate AI Assistant"
+            aria-label="Message RAID AI Assistant"
             maxLength={800}
             disabled={loading}
           />
