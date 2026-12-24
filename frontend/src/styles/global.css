@@ -868,6 +868,7 @@ select:focus {
 
 .avatar-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
 }
@@ -1571,11 +1572,13 @@ select:focus {
 
 .comment-compose-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
 .comment-compose-row input {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .comments-scroll {
@@ -2134,6 +2137,7 @@ select:focus {
 
 .notification-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
@@ -2145,7 +2149,8 @@ select:focus {
 }
 
 .notification-main-btn {
-  flex: 1;
+  flex: 1 1 200px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.75rem;

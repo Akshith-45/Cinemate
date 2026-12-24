@@ -10,6 +10,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useOptionalToast } from "../context/ToastContext";
 import { resolvePreferredCountry } from "../utils/regionConfig";
+import UserAvatar from "./UserAvatar";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -226,7 +227,17 @@ export default function ProfileEditModal({ open, onClose }) {
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Edit profile">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Edit profile"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose?.();
+        }
+      }}
+    >
       <div className="modal-panel modal-panel-lg card stack profile-edit-modal">
         <div className="section-header">
           <div>
@@ -250,17 +261,12 @@ export default function ProfileEditModal({ open, onClose }) {
         )}
 
         <div className="avatar-row">
-          {user?.profile_picture_url ? (
-            <img
-              src={user.profile_picture_url}
-              alt={user.display_name}
-              className="avatar-preview"
-            />
-          ) : (
-            <div className="avatar-placeholder">
-              {(user?.display_name || "C")[0].toUpperCase()}
-            </div>
-          )}
+          <UserAvatar
+            user={user}
+            className="avatar-preview"
+            fallbackClassName="avatar-placeholder"
+            alt={user?.display_name || "Profile picture"}
+          />
           <div className="stack-sm">
             <label className="button">
               {uploadingImage ? "Uploading..." : "Upload Picture"}
