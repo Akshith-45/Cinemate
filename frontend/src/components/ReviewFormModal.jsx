@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { fetchActiveVerdicts } from "../api/reviewApi";
+import { lockModalScroll } from "../utils/modalScrollLock";
 
 export default function ReviewFormModal({
   open,
@@ -22,8 +24,7 @@ export default function ReviewFormModal({
 
   useEffect(() => {
     if (!open) return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlockScroll = lockModalScroll();
 
     const handleKeyDown = (event) => {
       if (event.key === "Escape" && !submitting) {
@@ -38,7 +39,7 @@ export default function ReviewFormModal({
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+      unlockScroll();
     };
   }, [open, submitting, onClose]);
 
@@ -99,7 +100,7 @@ export default function ReviewFormModal({
     });
   }
 
-  return (
+  const modalContent = (
     <div
       className="modal-backdrop"
       role="dialog"
@@ -205,4 +206,6 @@ export default function ReviewFormModal({
       </form>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }

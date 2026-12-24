@@ -1539,6 +1539,25 @@ select:focus {
   max-width: 640px;
 }
 
+.profile-edit-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: min(90dvh, 760px);
+}
+
+.profile-edit-modal-header {
+  flex-shrink: 0;
+}
+
+.profile-edit-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.25rem;
+}
+
 .modal-actions {
   display: flex;
   flex-wrap: wrap;

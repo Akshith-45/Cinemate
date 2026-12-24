@@ -1,7 +1,9 @@
+import { createPortal } from "react-dom";
+
 export default function AchievementUnlockModal({ badges = [], onClose }) {
   if (!badges || badges.length === 0) return null;
 
-  return (
+  const modalContent = (
     <div
       className="modal-backdrop"
       role="dialog"
@@ -46,4 +48,6 @@ export default function AchievementUnlockModal({ badges = [], onClose }) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }

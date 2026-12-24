@@ -390,8 +390,9 @@ describe("CineMate Frontend API Optimisation & Where to Watch", () => {
     // Navigate to details page -> makes 3 deduplicated movie calls (details+append, watch-providers, reviews)
     fireEvent.click(screen.getByText("Go Movie"));
     await screen.findByText("Netflix");
-    const callsAfterFirstDetails = calls.filter((p) => p.startsWith("/movies")).length;
-    expect(callsAfterFirstDetails).toBe(9);
+    await waitFor(() => {
+      expect(calls.filter((p) => p.startsWith("/movies")).length).toBe(9);
+    });
 
     // Navigate back to Discover and back to Details -> 0 extra movie requests!
     fireEvent.click(screen.getByText("Go Discover"));

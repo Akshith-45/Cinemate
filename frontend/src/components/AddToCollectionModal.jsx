@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   addCollectionItem,
   createCollection,
@@ -105,7 +106,7 @@ export default function AddToCollectionModal({
     }
   }
 
-  return (
+  const modalContent = (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-to-collection-title">
       <div className="modal-panel card stack">
         <div className="section-header">
@@ -173,4 +174,6 @@ export default function AddToCollectionModal({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }

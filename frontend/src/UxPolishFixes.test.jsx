@@ -322,6 +322,42 @@ describe("RAID UX Polish: Language Filter, Review Modal Scrolling & Toasts", () 
     });
   });
 
+  it("portals ProfileEditModal to document.body, locks background scroll, and renders header + body", () => {
+    const { container, unmount } = render(
+      <MemoryRouter>
+        <ToastProvider>
+          <div data-testid="transformed-parent" style={{ transform: "translateY(0)" }}>
+            <ProfileEditModal open={true} onClose={vi.fn()} />
+          </div>
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    const parent = screen.getByTestId("transformed-parent");
+    expect(parent.querySelector(".modal-backdrop")).toBeNull();
+    expect(container.querySelector(".modal-backdrop")).toBeNull();
+
+    const backdrop = document.body.querySelector(".modal-backdrop");
+    expect(backdrop).not.toBeNull();
+    expect(backdrop.parentElement).toBe(document.body);
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.body.style.position).toBe("fixed");
+
+    const panel = backdrop.querySelector(".profile-edit-modal");
+    const header = backdrop.querySelector(".profile-edit-modal-header");
+    const body = backdrop.querySelector(".profile-edit-modal-body");
+    expect(panel).not.toBeNull();
+    expect(header).not.toBeNull();
+    expect(body).not.toBeNull();
+    expect(body.contains(screen.getByRole("button", { name: "Save Profile" }))).toBe(true);
+    expect(body.contains(screen.getByRole("button", { name: "Save Privacy" }))).toBe(true);
+
+    unmount();
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(document.body.style.position).toBe("");
+  });
+
   it("shows single login success toast after confirmed auth and error toast on failure", async () => {
     mockAuthState = {
       ...mockAuthState,

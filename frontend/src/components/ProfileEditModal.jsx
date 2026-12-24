@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   checkUsernameAvailability,
   deleteProfilePicture,
@@ -10,6 +11,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useOptionalToast } from "../context/ToastContext";
 import { resolvePreferredCountry } from "../utils/regionConfig";
+import { lockModalScroll } from "../utils/modalScrollLock";
 import UserAvatar from "./UserAvatar";
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -102,8 +104,7 @@ export default function ProfileEditModal({ open, onClose }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlockScroll = lockModalScroll();
     const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         onClose?.();
@@ -112,7 +113,7 @@ export default function ProfileEditModal({ open, onClose }) {
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+      unlockScroll();
     };
   }, [open, onClose]);
 
@@ -226,7 +227,7 @@ export default function ProfileEditModal({ open, onClose }) {
     }
   }
 
-  return (
+  const modalContent = (
     <div
       className="modal-backdrop"
       role="dialog"
@@ -239,7 +240,7 @@ export default function ProfileEditModal({ open, onClose }) {
       }}
     >
       <div className="modal-panel modal-panel-lg card stack profile-edit-modal">
-        <div className="section-header">
+        <div className="section-header profile-edit-modal-header">
           <div>
             <h2>Edit Profile</h2>
             <small className="muted">
@@ -251,187 +252,191 @@ export default function ProfileEditModal({ open, onClose }) {
           </button>
         </div>
 
-        {feedback.message && (
-          <div
-            className={`alert ${feedback.type === "error" ? "alert-error" : "alert-ok"}`}
-            role="alert"
-          >
-            {feedback.message}
-          </div>
-        )}
+        <div className="profile-edit-modal-body stack">
+          {feedback.message && (
+            <div
+              className={`alert ${feedback.type === "error" ? "alert-error" : "alert-ok"}`}
+              role="alert"
+            >
+              {feedback.message}
+            </div>
+          )}
 
-        <div className="avatar-row">
-          <UserAvatar
-            user={user}
-            className="avatar-preview"
-            fallbackClassName="avatar-placeholder"
-            alt={user?.display_name || "Profile picture"}
-          />
-          <div className="stack-sm">
-            <label className="button">
-              {uploadingImage ? "Uploading..." : "Upload Picture"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleImageSelected}
-                disabled={uploadingImage}
-                hidden
-              />
+          <div className="avatar-row">
+            <UserAvatar
+              user={user}
+              className="avatar-preview"
+              fallbackClassName="avatar-placeholder"
+              alt={user?.display_name || "Profile picture"}
+            />
+            <div className="stack-sm">
+              <label className="button">
+                {uploadingImage ? "Uploading..." : "Upload Picture"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageSelected}
+                  disabled={uploadingImage}
+                  hidden
+                />
+              </label>
+              {user?.profile_picture_url && (
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={handleDeletePicture}
+                  disabled={uploadingImage}
+                >
+                  Remove Picture
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form className="stack-sm" onSubmit={handleUsernameSave}>
+            <label className="field">
+              <span>Username</span>
+              <div className="comment-compose-row">
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  minLength={3}
+                  maxLength={20}
+                  required
+                />
+                <button type="submit" className="button button-secondary" disabled={savingUsername}>
+                  {savingUsername ? "Saving..." : "Update"}
+                </button>
+              </div>
+              {usernameStatus.message && (
+                <small
+                  className={
+                    usernameStatus.state === "available"
+                      ? "text-ok"
+                      : usernameStatus.state === "checking"
+                        ? "muted"
+                        : "text-error"
+                  }
+                >
+                  {usernameStatus.message}
+                </small>
+              )}
+              {feedback.errors.username && (
+                <small className="text-error">{feedback.errors.username}</small>
+              )}
             </label>
-            {user?.profile_picture_url && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={handleDeletePicture}
-                disabled={uploadingImage}
-              >
-                Remove Picture
-              </button>
-            )}
-          </div>
-        </div>
+          </form>
 
-        <form className="stack-sm" onSubmit={handleUsernameSave}>
-          <label className="field">
-            <span>Username</span>
-            <div className="comment-compose-row">
+          <form className="stack-sm" onSubmit={handleProfileSave}>
+            <label className="field">
+              <span>Display Name</span>
               <input
                 type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                minLength={3}
-                maxLength={20}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={50}
                 required
               />
-              <button type="submit" className="button button-secondary" disabled={savingUsername}>
-                {savingUsername ? "Saving..." : "Update"}
-              </button>
+              {feedback.errors.display_name && (
+                <small className="text-error">{feedback.errors.display_name}</small>
+              )}
+            </label>
+
+            <label className="field">
+              <span>Bio</span>
+              <textarea
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                maxLength={250}
+              />
+              {feedback.errors.bio && <small className="text-error">{feedback.errors.bio}</small>}
+            </label>
+
+            <div className="grid-2">
+              <label className="field">
+                <span>Language</span>
+                <input
+                  type="text"
+                  value={preferredLanguage}
+                  onChange={(e) => setPreferredLanguage(e.target.value)}
+                  maxLength={5}
+                />
+              </label>
+              <label className="field">
+                <span>Country</span>
+                <input
+                  type="text"
+                  value={preferredCountry}
+                  onChange={(e) => setPreferredCountry(e.target.value)}
+                  maxLength={2}
+                />
+              </label>
             </div>
-            {usernameStatus.message && (
-              <small
-                className={
-                  usernameStatus.state === "available"
-                    ? "text-ok"
-                    : usernameStatus.state === "checking"
-                      ? "muted"
-                      : "text-error"
+
+            <button type="submit" className="button" disabled={savingProfile}>
+              {savingProfile ? "Saving..." : "Save Profile"}
+            </button>
+          </form>
+
+          <form className="stack-sm" onSubmit={handlePrivacySave}>
+            <h3>Privacy Settings</h3>
+            <label className="field">
+              <span>Profile Visibility</span>
+              <select
+                value={privacy.profile_visibility}
+                onChange={(e) =>
+                  setPrivacy((prev) => ({ ...prev, profile_visibility: e.target.value }))
                 }
               >
-                {usernameStatus.message}
-              </small>
-            )}
-            {feedback.errors.username && (
-              <small className="text-error">{feedback.errors.username}</small>
-            )}
-          </label>
-        </form>
-
-        <form className="stack-sm" onSubmit={handleProfileSave}>
-          <label className="field">
-            <span>Display Name</span>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={50}
-              required
-            />
-            {feedback.errors.display_name && (
-              <small className="text-error">{feedback.errors.display_name}</small>
-            )}
-          </label>
-
-          <label className="field">
-            <span>Bio</span>
-            <textarea
-              rows={3}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              maxLength={250}
-            />
-            {feedback.errors.bio && <small className="text-error">{feedback.errors.bio}</small>}
-          </label>
-
-          <div className="grid-2">
-            <label className="field">
-              <span>Language</span>
-              <input
-                type="text"
-                value={preferredLanguage}
-                onChange={(e) => setPreferredLanguage(e.target.value)}
-                maxLength={5}
-              />
+                <option value="public">Public</option>
+                <option value="followers">Followers Only</option>
+                <option value="private">Private</option>
+              </select>
             </label>
-            <label className="field">
-              <span>Country</span>
+
+            <label className="checkbox-field">
               <input
-                type="text"
-                value={preferredCountry}
-                onChange={(e) => setPreferredCountry(e.target.value)}
-                maxLength={2}
+                type="checkbox"
+                checked={Boolean(privacy.show_reviews)}
+                onChange={(e) =>
+                  setPrivacy((prev) => ({ ...prev, show_reviews: e.target.checked }))
+                }
               />
+              <span>Show reviews on profile</span>
             </label>
-          </div>
 
-          <button type="submit" className="button" disabled={savingProfile}>
-            {savingProfile ? "Saving..." : "Save Profile"}
-          </button>
-        </form>
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={Boolean(privacy.show_watchlist)}
+                onChange={(e) =>
+                  setPrivacy((prev) => ({ ...prev, show_watchlist: e.target.checked }))
+                }
+              />
+              <span>Show watchlist on profile</span>
+            </label>
 
-        <form className="stack-sm" onSubmit={handlePrivacySave}>
-          <h3>Privacy Settings</h3>
-          <label className="field">
-            <span>Profile Visibility</span>
-            <select
-              value={privacy.profile_visibility}
-              onChange={(e) =>
-                setPrivacy((prev) => ({ ...prev, profile_visibility: e.target.value }))
-              }
-            >
-              <option value="public">Public</option>
-              <option value="followers">Followers Only</option>
-              <option value="private">Private</option>
-            </select>
-          </label>
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={Boolean(privacy.show_gist ?? true)}
+                onChange={(e) =>
+                  setPrivacy((prev) => ({ ...prev, show_gist: e.target.checked }))
+                }
+              />
+              <span>Show Cinematic Gist on profile</span>
+            </label>
 
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={Boolean(privacy.show_reviews)}
-              onChange={(e) =>
-                setPrivacy((prev) => ({ ...prev, show_reviews: e.target.checked }))
-              }
-            />
-            <span>Show reviews on profile</span>
-          </label>
-
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={Boolean(privacy.show_watchlist)}
-              onChange={(e) =>
-                setPrivacy((prev) => ({ ...prev, show_watchlist: e.target.checked }))
-              }
-            />
-            <span>Show watchlist on profile</span>
-          </label>
-
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={Boolean(privacy.show_gist ?? true)}
-              onChange={(e) =>
-                setPrivacy((prev) => ({ ...prev, show_gist: e.target.checked }))
-              }
-            />
-            <span>Show Cinematic Gist on profile</span>
-          </label>
-
-          <button type="submit" className="button button-secondary" disabled={savingPrivacy}>
-            {savingPrivacy ? "Saving..." : "Save Privacy"}
-          </button>
-        </form>
+            <button type="submit" className="button button-secondary" disabled={savingPrivacy}>
+              {savingPrivacy ? "Saving..." : "Save Privacy"}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }

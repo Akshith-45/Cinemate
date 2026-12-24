@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   createReviewComment,
   deleteReviewComment,
@@ -242,7 +243,7 @@ export default function ReviewCommentsModal({ open, review, onClose, onCommentsC
     }
   }
 
-  return (
+  const modalContent = (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Review comments">
       <div className="modal-panel modal-panel-lg card stack">
         <div className="section-header">
@@ -389,4 +390,6 @@ export default function ReviewCommentsModal({ open, review, onClose, onCommentsC
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import {
   fetchUserFollowers,
@@ -68,7 +69,7 @@ export default function FollowListModal({ isOpen, mode = "followers", userId, on
     }
   }
 
-  return (
+  const modalContent = (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="follow-modal-title">
       <div className="modal-panel card stack">
         <div className="section-header">
@@ -138,4 +139,6 @@ export default function FollowListModal({ isOpen, mode = "followers", userId, on
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }
