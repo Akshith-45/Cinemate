@@ -8,6 +8,7 @@ import {
   reconcileMyAchievements,
 } from "../api/achievementApi";
 import AchievementUnlockModal from "../components/AchievementUnlockModal";
+import UserAvatar from "../components/UserAvatar";
 
 const CATEGORY_TABS = [
   { key: "all", label: "All" },
@@ -451,15 +452,11 @@ export default function AchievementsPage() {
                   <div className="collection-item-main">
                     <strong className="collection-item-pos">#{row.rank}</strong>
                     <Link to={`/users/${u.id}`} className="friend-identity">
-                      {u.profile_picture_url ? (
-                        <img src={u.profile_picture_url} alt={name} className="friend-avatar" />
-                      ) : (
-                        <div className="friend-avatar friend-avatar-fallback">
-                          {name[0].toUpperCase()}
-                        </div>
-                      )}
-                      <span>
-                        <strong>{name}</strong> {row.is_self ? "(You)" : ""}
+                      <UserAvatar user={u} name={name} alt={name} />
+                      <span className="friend-identity-text">
+                        <strong className="friend-display-name">
+                          {name} {row.is_self ? "(You)" : ""}
+                        </strong>
                       </span>
                     </Link>
                   </div>

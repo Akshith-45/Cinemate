@@ -27,6 +27,7 @@ import ProfileEditModal from "../components/ProfileEditModal";
 import ReviewCard from "../components/ReviewCard";
 import ReviewCommentsModal from "../components/ReviewCommentsModal";
 import ReviewFormModal from "../components/ReviewFormModal";
+import UserAvatar from "../components/UserAvatar";
 import { useAuth } from "../context/AuthContext";
 import { useOptionalToast } from "../context/ToastContext";
 import { formatNumericDate } from "../utils/dateFormat";
@@ -593,21 +594,23 @@ export default function ProfilePage() {
           </div>
           <div className="friends-grid">
             {incomingRequests.map((requester) => (
-              <div key={requester.id} className="friend-card-top">
-                <Link to={`/users/${requester.id}`} className="friend-identity">
-                  <div className="friend-avatar friend-avatar-fallback">
-                    {(requester.display_name || requester.username || "C")[0].toUpperCase()}
-                  </div>
-                  <div>
-                    <strong>{requester.display_name || requester.username}</strong>
-                    {requester.username && (
-                      <div className="muted" style={{ fontSize: "0.85rem" }}>
-                        @{requester.username}
-                      </div>
-                    )}
-                  </div>
-                </Link>
-                <div className="row-actions" style={{ gap: "0.5rem" }}>
+              <div key={requester.id} className="card stack-sm friend-card">
+                <div className="friend-card-header">
+                  <Link to={`/users/${requester.id}`} className="friend-identity">
+                    <UserAvatar user={requester} />
+                    <div className="friend-identity-text">
+                      <strong className="friend-display-name">
+                        {requester.display_name || requester.username}
+                      </strong>
+                      {requester.username && (
+                        <div className="muted friend-username">
+                          @{requester.username}
+                        </div>
+                      )}
+                    </div>
+                  </Link>
+                </div>
+                <div className="friend-card-actions">
                   <button
                     type="button"
                     className="button"

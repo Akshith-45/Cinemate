@@ -7,6 +7,7 @@ import {
   unfollowUser,
 } from "../api/socialApi";
 import { useAuth } from "../context/AuthContext";
+import UserAvatar from "./UserAvatar";
 
 export default function FollowListModal({ isOpen, mode = "followers", userId, onClose, onFollowChange }) {
   const { user: currentUser } = useAuth();
@@ -94,21 +95,13 @@ export default function FollowListModal({ isOpen, mode = "followers", userId, on
             {items.map((person) => (
               <div key={person.id} className="activity-list-row card">
                 <Link to={`/users/${person.id}`} className="friend-identity" onClick={onClose}>
-                  {person.profile_picture_url ? (
-                    <img
-                      src={person.profile_picture_url}
-                      alt={person.display_name || person.username || "User"}
-                      className="friend-avatar"
-                    />
-                  ) : (
-                    <div className="friend-avatar friend-avatar-fallback">
-                      {(person.display_name || person.username || "C")[0].toUpperCase()}
-                    </div>
-                  )}
-                  <div>
-                    <strong>{person.display_name || person.username}</strong>
+                  <UserAvatar user={person} />
+                  <div className="friend-identity-text">
+                    <strong className="friend-display-name">
+                      {person.display_name || person.username}
+                    </strong>
                     {person.username && (
-                      <div className="muted" style={{ fontSize: "0.82rem" }}>
+                      <div className="muted friend-username">
                         @{person.username}
                       </div>
                     )}

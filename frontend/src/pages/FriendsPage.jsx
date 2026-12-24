@@ -10,6 +10,7 @@ import {
   searchUsers,
   unfollowUser,
 } from "../api/socialApi";
+import UserAvatar from "../components/UserAvatar";
 
 function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
   const comp = person.compatibility;
@@ -26,46 +27,18 @@ function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
 
   return (
     <article className="card stack-sm friend-card" data-testid={`user-card-${person.id}`}>
-      <div className="friend-card-top">
+      <div className="friend-card-header">
         <Link to={`/users/${person.id}`} className="friend-identity">
-          {person.profile_picture_url ? (
-            <img
-              src={person.profile_picture_url}
-              alt={person.display_name || label}
-              className="friend-avatar"
-            />
-          ) : (
-            <div className="friend-avatar friend-avatar-fallback">
-              {(person.display_name || person.username || "C")[0].toUpperCase()}
-            </div>
-          )}
-          <div>
-            <strong>{person.display_name || label}</strong>
+          <UserAvatar user={person} alt={person.display_name || label} />
+          <div className="friend-identity-text">
+            <strong className="friend-display-name">{person.display_name || label}</strong>
             {person.username && (
-              <div className="muted" style={{ fontSize: "0.85rem" }}>
+              <div className="muted friend-username">
                 @{person.username}
               </div>
             )}
           </div>
         </Link>
-
-        <div className="row-actions" style={{ gap: "0.45rem" }}>
-          <button
-            type="button"
-            className={`button ${person.is_following || person.request_pending ? "button-secondary" : ""}`}
-            disabled={busyUserId === person.id}
-            onClick={() => onToggleFollow(person)}
-          >
-            {buttonLabel}
-          </button>
-          <Link
-            to={`/messages?to=${encodeURIComponent(person.id)}`}
-            className="button button-secondary"
-            aria-label={`Message ${label}`}
-          >
-            Message
-          </Link>
-        </div>
       </div>
 
       {person.bio && <p className="muted friend-bio">{person.bio}</p>}
@@ -96,7 +69,7 @@ function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
         </div>
       )}
 
-      <div className="muted" style={{ fontSize: "0.82rem" }}>
+      <div className="muted friend-stats-line">
         {isPrivateLocked ? (
           "Private account · Follow to view stats"
         ) : (
@@ -105,6 +78,24 @@ function UserDiscoveryCard({ person, onToggleFollow, busyUserId }) {
             {person.stats?.reviews_count ?? 0} reviews
           </>
         )}
+      </div>
+
+      <div className="friend-card-actions">
+        <button
+          type="button"
+          className={`button ${person.is_following || person.request_pending ? "button-secondary" : ""}`}
+          disabled={busyUserId === person.id}
+          onClick={() => onToggleFollow(person)}
+        >
+          {buttonLabel}
+        </button>
+        <Link
+          to={`/messages?to=${encodeURIComponent(person.id)}`}
+          className="button button-secondary"
+          aria-label={`Message ${label}`}
+        >
+          Message
+        </Link>
       </div>
     </article>
   );
@@ -274,38 +265,38 @@ export default function FriendsPage() {
           <div className="friends-grid">
             {incomingRequests.map((requester) => (
               <article key={requester.id} className="card stack-sm friend-card">
-                <div className="friend-card-top">
+                <div className="friend-card-header">
                   <Link to={`/users/${requester.id}`} className="friend-identity">
-                    <div className="friend-avatar friend-avatar-fallback">
-                      {(requester.display_name || requester.username || "C")[0].toUpperCase()}
-                    </div>
-                    <div>
-                      <strong>{requester.display_name || requester.username}</strong>
+                    <UserAvatar user={requester} />
+                    <div className="friend-identity-text">
+                      <strong className="friend-display-name">
+                        {requester.display_name || requester.username}
+                      </strong>
                       {requester.username && (
-                        <div className="muted" style={{ fontSize: "0.85rem" }}>
+                        <div className="muted friend-username">
                           @{requester.username}
                         </div>
                       )}
                     </div>
                   </Link>
-                  <div className="row-actions" style={{ gap: "0.5rem" }}>
-                    <button
-                      type="button"
-                      className="button"
-                      disabled={requestBusyId === requester.id}
-                      onClick={() => handleRespondFollowRequest(requester, "accept")}
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      disabled={requestBusyId === requester.id}
-                      onClick={() => handleRespondFollowRequest(requester, "decline")}
-                    >
-                      Decline
-                    </button>
-                  </div>
+                </div>
+                <div className="friend-card-actions">
+                  <button
+                    type="button"
+                    className="button"
+                    disabled={requestBusyId === requester.id}
+                    onClick={() => handleRespondFollowRequest(requester, "accept")}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    disabled={requestBusyId === requester.id}
+                    onClick={() => handleRespondFollowRequest(requester, "decline")}
+                  >
+                    Decline
+                  </button>
                 </div>
               </article>
             ))}

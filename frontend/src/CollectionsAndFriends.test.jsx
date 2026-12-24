@@ -351,4 +351,71 @@ describe("Phase 4.3 Collections & Social Networking", () => {
     expect(screen.getByRole("link", { name: "Back to Discover" }).getAttribute("href")).toBe("/");
     expect(screen.queryByText(/Stage 1/i)).toBeNull();
   });
+
+  it("renders valid, missing, and broken avatars with separate identity/action areas for long names on FriendsPage", async () => {
+    mocks.fetchFriendSuggestions.mockResolvedValue({ items: [] });
+    mocks.fetchIncomingFollowRequests.mockResolvedValue({ items: [] });
+    mocks.searchUsers.mockResolvedValue({
+      items: [
+        {
+          id: "u-valid",
+          username: "diya_k",
+          display_name: "Diya Kapoor",
+          profile_picture_url: "https://example.com/diya.jpg",
+          is_following: false,
+          stats: { followers_count: 10, reviews_count: 4 },
+        },
+        {
+          id: "u-missing",
+          username: "extremely_long_username_for_testing_wrapping",
+          display_name: "Alexandria Montgomery-Fitzwilliam III",
+          profile_picture_url: "",
+          is_following: true,
+          stats: { followers_count: 2, reviews_count: 1 },
+        },
+        {
+          id: "u-broken",
+          username: "maya_broken",
+          display_name: "Maya Kapoor",
+          profile_picture_url: "https://invalid.example.com/404.png",
+          is_following: false,
+          stats: { followers_count: 0, reviews_count: 0 },
+        },
+      ],
+      has_next: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <FriendsPage />
+      </MemoryRouter>
+    );
+
+    const validCard = await screen.findByTestId("user-card-u-valid");
+    expect(validCard.querySelector(".friend-card-header")).toBeTruthy();
+    expect(validCard.querySelector(".friend-card-actions")).toBeTruthy();
+    const validImg = screen.getByAltText("Diya Kapoor");
+    expect(validImg.getAttribute("src")).toBe("https://example.com/diya.jpg");
+    expect(validImg.className).toContain("friend-avatar");
+
+    // Missing profile picture renders initials fallback ("AM")
+    const missingCard = screen.getByTestId("user-card-u-missing");
+    const missingFallback = missingCard.querySelector("[data-testid='user-avatar-fallback']");
+    expect(missingFallback?.textContent).toBe("AM");
+    expect(missingCard.querySelector(".friend-display-name")?.textContent).toBe(
+      "Alexandria Montgomery-Fitzwilliam III"
+    );
+    expect(
+      missingCard.querySelector(".friend-card-actions a")?.getAttribute("href")
+    ).toBe("/messages?to=u-missing");
+
+    // Broken image triggers onError and switches to initials fallback ("MK")
+    const brokenImg = screen.getByAltText("Maya Kapoor");
+    fireEvent.error(brokenImg);
+    await waitFor(() => {
+      expect(screen.queryByAltText("Maya Kapoor")).toBeNull();
+      const brokenCard = screen.getByTestId("user-card-u-broken");
+      expect(brokenCard.querySelector("[data-testid='user-avatar-fallback']")?.textContent).toBe("MK");
+    });
+  });
 });

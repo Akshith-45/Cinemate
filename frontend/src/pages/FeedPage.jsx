@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { fetchSocialFeed } from "../api/feedApi";
 import { getTmdbImageUrl } from "../api/movieApi";
 import ReviewCommentsModal from "../components/ReviewCommentsModal";
+import UserAvatar from "../components/UserAvatar";
 import VerdictBadge from "../components/VerdictBadge";
 import { formatNumericDate } from "../utils/dateFormat";
 
@@ -142,17 +143,11 @@ export default function FeedPage() {
                 <div className="feed-header">
                   <div className="friend-identity">
                     <Link to={actor.id ? `/users/${actor.id}` : "#"} className="friend-identity">
-                      {actor.profile_picture_url ? (
-                        <img src={actor.profile_picture_url} alt={actorName} className="friend-avatar" />
-                      ) : (
-                        <div className="friend-avatar friend-avatar-fallback">
-                          {actorName[0].toUpperCase()}
-                        </div>
-                      )}
-                      <span>
-                        <strong>{actorName}</strong>{" "}
+                      <UserAvatar user={actor} name={actorName} alt={actorName} />
+                      <span className="friend-identity-text">
+                        <strong className="friend-display-name">{actorName}</strong>
                         {actor.username && actor.display_name && (
-                          <span className="muted">@{actor.username}</span>
+                          <span className="muted friend-username">@{actor.username}</span>
                         )}
                       </span>
                     </Link>

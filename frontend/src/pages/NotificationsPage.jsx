@@ -5,6 +5,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "../api/notificationApi";
+import UserAvatar from "../components/UserAvatar";
 import { formatNumericDate } from "../utils/dateFormat";
 
 function formatRelativeTime(iso) {
@@ -182,13 +183,7 @@ export default function NotificationsPage({ onUnreadCountChange = null }) {
                   className="notification-main-btn"
                   onClick={() => handleOpenNotification(notif)}
                 >
-                  {sender.profile_picture_url ? (
-                    <img src={sender.profile_picture_url} alt={senderLabel} className="friend-avatar" />
-                  ) : (
-                    <div className="friend-avatar friend-avatar-fallback">
-                      {senderLabel[0].toUpperCase()}
-                    </div>
-                  )}
+                  <UserAvatar user={sender} name={senderLabel} alt={senderLabel} />
                   <div className="stack-xs" style={{ textAlign: "left" }}>
                     <div>
                       <strong>{senderLabel}</strong> &middot; {notif.message}
