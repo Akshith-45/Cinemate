@@ -100,9 +100,11 @@ export default function DiscoverPage() {
     relatedContinuations: [],
   });
   const [searchPage, setSearchPage] = useState(1);
+  const [searchRetryCount, setSearchRetryCount] = useState(0);
 
   const [discoverState, setDiscoverState] = useState({ ...INITIAL_LIST_STATE, loading: false });
   const [discoverPage, setDiscoverPage] = useState(1);
+  const [discoverRetryCount, setDiscoverRetryCount] = useState(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -276,7 +278,7 @@ export default function DiscoverPage() {
         media_type: mediaType,
         with_original_language: selectedLanguage || undefined,
       },
-      { signal: controller.signal }
+      { signal: controller.signal, forceRefresh: searchRetryCount > 0 }
     )
       .then((res) => {
         if (controller.signal.aborted) return;
@@ -301,7 +303,7 @@ export default function DiscoverPage() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, searchPage, validDebouncedYear, mediaType, selectedLanguage]);
+  }, [debouncedQuery, searchPage, validDebouncedYear, mediaType, selectedLanguage, searchRetryCount]);
 
   useEffect(() => {
     if (debouncedQuery || !hasActiveFilters) {
@@ -407,7 +409,7 @@ export default function DiscoverPage() {
       });
 
     return () => controller.abort();
-  }, [debouncedQuery, hasActiveFilters, discoverPage, sortBy, validDebouncedYear, selectedGenre, selectedLanguage, minRating, mediaType]);
+  }, [debouncedQuery, hasActiveFilters, discoverPage, sortBy, validDebouncedYear, selectedGenre, selectedLanguage, minRating, mediaType, discoverRetryCount]);
 
   function handleResetFilters() {
     setSearchInput("");
@@ -794,6 +796,7 @@ export default function DiscoverPage() {
             movies={searchState.items}
             loading={searchState.loading}
             error={searchState.error}
+            onRetry={() => setSearchRetryCount((c) => c + 1)}
             emptyMessage={
               mediaType === "tv"
                 ? `No TV shows matched "${debouncedQuery}".`
@@ -901,6 +904,7 @@ export default function DiscoverPage() {
             movies={discoverState.items}
             loading={discoverState.loading}
             error={discoverState.error}
+            onRetry={() => setDiscoverRetryCount((c) => c + 1)}
             emptyMessage={
               mediaType === "tv"
                 ? "No TV shows matched the selected filters."

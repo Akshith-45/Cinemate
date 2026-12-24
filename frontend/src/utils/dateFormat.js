@@ -71,3 +71,15 @@ export function formatNumericDate(rawValue, fallback = "TBA") {
   const month = String(parts.month).padStart(2, "0");
   return `${day}-${month}-${parts.year}`;
 }
+
+/**
+ * Return true if rawValue represents a valid calendar date on or before today (UTC YYYY-MM-DD).
+ * Missing or invalid dates return false safely.
+ */
+export function isDateReleased(rawValue) {
+  const parts = parseDateParts(rawValue);
+  if (!parts) return false;
+  const isoDate = `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return isoDate <= todayIso;
+}

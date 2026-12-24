@@ -241,27 +241,25 @@ describe("RAID UX Polish: Language Filter, Review Modal Scrolling & Toasts", () 
     const writeBtn = await screen.findByRole("button", { name: "Write a Review" });
     fireEvent.click(writeBtn);
 
-    const dialog = await screen.findByRole("dialog", { name: "Review editor" });
-    expect(document.body.style.overflow).toBe("hidden");
-    expect(dialog.querySelector(".cm-review-modal")).not.toBeNull();
-    expect(dialog.querySelector(".modal-body")).not.toBeNull();
-    expect(dialog.querySelector(".modal-actions")).not.toBeNull();
+    const inlineForm = await screen.findByTestId("inline-review-form");
+    expect(document.body.style.overflow).not.toBe("hidden");
+    expect(inlineForm.querySelector(".cm-inline-review-actions")).not.toBeNull();
 
     const textarea = screen.getByPlaceholderText("Share what worked, what didn't, and who it's for...");
     fireEvent.change(textarea, { target: { value: "Loved the cinematography" } });
 
-    // Failure keeps modal open and preserves text
+    // Failure keeps inline form open and preserves text
     fireEvent.click(screen.getByRole("button", { name: "Publish Review" }));
     await waitFor(() => {
       expect(screen.getAllByText("Review service unavailable").length).toBeGreaterThan(0);
     });
-    expect(screen.getByRole("dialog", { name: "Review editor" })).toBeTruthy();
+    expect(screen.getByTestId("inline-review-form")).toBeTruthy();
     expect(textarea.value).toBe("Loved the cinematography");
 
-    // Success closes modal, refreshes reviews, and shows publish toast
+    // Success closes inline form, refreshes reviews, and shows publish toast
     fireEvent.click(screen.getByRole("button", { name: "Publish Review" }));
     await waitFor(() => {
-      expect(screen.queryByRole("dialog", { name: "Review editor" })).toBeNull();
+      expect(screen.queryByTestId("inline-review-form")).toBeNull();
       expect(screen.getByText("Review published!")).toBeTruthy();
     });
     expect(document.body.style.overflow).toBe("");

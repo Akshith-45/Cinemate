@@ -23,10 +23,10 @@ const ZERO_SUMMARY = {
   leading_percentage: 0,
   user_verdict_id: null,
   categories: [
-    { verdict_id: "masterpiece", label: "Perfection", color: "#A855F7", count: 0, percentage: 0 },
-    { verdict_id: "worth_it", label: "Go for it", color: "#2DD4BF", count: 0, percentage: 0 },
-    { verdict_id: "one_time_watch", label: "Timepass", color: "#FBBF24", count: 0, percentage: 0 },
-    { verdict_id: "skip", label: "Skip", color: "#FB7185", count: 0, percentage: 0 },
+    { verdict_id: "masterpiece", label: "Masterpiece", emoji: "🏆", color: "#eab308", count: 0, percentage: 0 },
+    { verdict_id: "worth_it", label: "Worth Watching", emoji: "🍿", color: "#10b981", count: 0, percentage: 0 },
+    { verdict_id: "one_time_watch", label: "One-Time Watch", emoji: "👍", color: "#3b82f6", count: 0, percentage: 0 },
+    { verdict_id: "skip", label: "Skip", emoji: "⏭️", color: "#ef4444", count: 0, percentage: 0 },
   ],
 };
 
@@ -44,31 +44,31 @@ describe("Community Verdict + User Reviews Combined Section", () => {
     expect(screen.getByText("Community Verdict")).toBeTruthy();
     expect(screen.getByTestId("verdict-leading-percentage").textContent).toBe("0%");
     expect(screen.getByTestId("verdict-total-votes").textContent).toBe("0 Votes");
-    expect(screen.getByText("Perfection")).toBeTruthy();
-    expect(screen.getByText("Go for it")).toBeTruthy();
-    expect(screen.getByText("Timepass")).toBeTruthy();
+    expect(screen.getByText("Masterpiece")).toBeTruthy();
+    expect(screen.getByText("Worth Watching")).toBeTruthy();
+    expect(screen.getByText("One-Time Watch")).toBeTruthy();
     expect(screen.getByText("Skip")).toBeTruthy();
 
     const populated = {
       ...ZERO_SUMMARY,
       total_votes: 4,
-      leading_verdict: { verdict_id: "worth_it", label: "Go for it", color: "#2DD4BF", count: 2, percentage: 50 },
+      leading_verdict: { verdict_id: "worth_it", label: "Worth Watching", emoji: "🍿", color: "#10b981", count: 2, percentage: 50 },
       leading_percentage: 50,
       user_verdict_id: "worth_it",
       categories: [
-        { verdict_id: "masterpiece", label: "Perfection", color: "#A855F7", count: 1, percentage: 25 },
-        { verdict_id: "worth_it", label: "Go for it", color: "#2DD4BF", count: 2, percentage: 50 },
-        { verdict_id: "one_time_watch", label: "Timepass", color: "#FBBF24", count: 1, percentage: 25 },
-        { verdict_id: "skip", label: "Skip", color: "#FB7185", count: 0, percentage: 0 },
+        { verdict_id: "masterpiece", label: "Masterpiece", emoji: "🏆", color: "#eab308", count: 1, percentage: 25 },
+        { verdict_id: "worth_it", label: "Worth Watching", emoji: "🍿", color: "#10b981", count: 2, percentage: 50 },
+        { verdict_id: "one_time_watch", label: "One-Time Watch", emoji: "👍", color: "#3b82f6", count: 1, percentage: 25 },
+        { verdict_id: "skip", label: "Skip", emoji: "⏭️", color: "#ef4444", count: 0, percentage: 0 },
       ],
     };
 
     rerender(<CommunityVerdictChart summary={populated} isAuthenticated />);
     expect(screen.getByTestId("verdict-leading-percentage").textContent).toBe("50%");
     expect(screen.getByTestId("verdict-total-votes").textContent).toBe("4 Votes");
-    expect(screen.getByTestId("verdict-segment-masterpiece").getAttribute("stroke")).toBe("#A855F7");
-    expect(screen.getByTestId("verdict-segment-worth_it").getAttribute("stroke")).toBe("#2DD4BF");
-    expect(screen.getByTestId("verdict-segment-one_time_watch").getAttribute("stroke")).toBe("#FBBF24");
+    expect(screen.getByTestId("verdict-segment-masterpiece").getAttribute("stroke")).toBe("#eab308");
+    expect(screen.getByTestId("verdict-segment-worth_it").getAttribute("stroke")).toBe("#10b981");
+    expect(screen.getByTestId("verdict-segment-one_time_watch").getAttribute("stroke")).toBe("#3b82f6");
     expect(screen.queryByTestId("verdict-segment-skip")).toBeNull();
   });
 
@@ -93,8 +93,8 @@ describe("Community Verdict + User Reviews Combined Section", () => {
           success: true,
           data: {
             verdicts: [
-              { verdict_id: "masterpiece", name: "Masterpiece", emoji: "🏆", badge_color: "#A855F7" },
-              { verdict_id: "worth_it", name: "Worth It", emoji: "👍", badge_color: "#2DD4BF" },
+              { verdict_id: "masterpiece", name: "Masterpiece", emoji: "🏆", badge_color: "#eab308" },
+              { verdict_id: "worth_it", name: "Worth Watching", emoji: "🍿", badge_color: "#10b981" },
             ],
           },
         });
@@ -111,7 +111,7 @@ describe("Community Verdict + User Reviews Combined Section", () => {
                 body: "Secret ending reveal here",
                 contains_spoilers: true,
                 verdict_id: "worth_it",
-                verdict: { verdict_id: "worth_it", name: "Go for it", emoji: "👍", badge_color: "#2DD4BF" },
+                verdict: { verdict_id: "worth_it", name: "Worth Watching", emoji: "🍿", badge_color: "#10b981" },
                 likes_count: 3,
                 comments_count: 1,
                 liked_by_me: false,
@@ -132,8 +132,9 @@ describe("Community Verdict + User Reviews Combined Section", () => {
           total_votes: 1,
           leading_verdict: {
             verdict_id: body.verdict_id,
-            label: body.verdict_id === "masterpiece" ? "Perfection" : "Go for it",
-            color: body.verdict_id === "masterpiece" ? "#A855F7" : "#2DD4BF",
+            label: body.verdict_id === "masterpiece" ? "Masterpiece" : "Worth Watching",
+            emoji: body.verdict_id === "masterpiece" ? "🏆" : "🍿",
+            color: body.verdict_id === "masterpiece" ? "#eab308" : "#10b981",
             count: 1,
             percentage: 100,
           },
@@ -178,21 +179,21 @@ describe("Community Verdict + User Reviews Combined Section", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reveal Spoiler" }));
     expect(screen.getByText("Secret ending reveal here")).toBeTruthy();
 
-    // First vote -> Go for it
-    fireEvent.click(screen.getByRole("button", { name: /Go for it/i }));
+    // First vote -> Worth Watching
+    fireEvent.click(screen.getByRole("button", { name: /Worth Watching/i }));
     await waitFor(() => {
       expect(screen.getByTestId("verdict-leading-percentage").textContent).toBe("100%");
       expect(screen.getByTestId("verdict-total-votes").textContent).toBe("1 Vote");
     });
 
-    // Change vote -> Perfection
-    fireEvent.click(screen.getByRole("button", { name: /Perfection/i }));
+    // Change vote -> Masterpiece
+    fireEvent.click(screen.getByRole("button", { name: /Masterpiece/i }));
     await waitFor(() => {
       expect(screen.getByTestId("verdict-segment-masterpiece")).toBeTruthy();
     });
 
-    // Remove vote -> click selected Perfection again
-    fireEvent.click(screen.getByRole("button", { name: /Perfection/i }));
+    // Remove vote -> click selected Masterpiece again
+    fireEvent.click(screen.getByRole("button", { name: /Masterpiece/i }));
     await waitFor(() => {
       expect(screen.getByTestId("verdict-total-votes").textContent).toBe("0 Votes");
     });
@@ -203,7 +204,7 @@ describe("Community Verdict + User Reviews Combined Section", () => {
       <CommunityVerdictChart summary={ZERO_SUMMARY} isAuthenticated isUpcoming onVote={vi.fn()} />
     );
     expect(screen.getByText("Verdict voting unlocks after release.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Perfection/i }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: /Masterpiece/i }).disabled).toBe(true);
   });
 
   it("renders compact circular reviewer avatars, handles missing/broken fallbacks, and links to profiles on movie and TV cards", async () => {
@@ -326,5 +327,151 @@ describe("Community Verdict + User Reviews Combined Section", () => {
         "/users/user-3"
       );
     });
+  });
+
+  it("supports mobile-first inline review creation/editing and progressive review loading (3 -> +6)", async () => {
+    const allReviews = Array.from({ length: 10 }, (_, idx) => ({
+      id: `prog-rev-${idx + 1}`,
+      user_id: `u-${idx + 10}`,
+      title: `Review Title ${idx + 1}`,
+      body: `Review Body ${idx + 1}`,
+      contains_spoilers: false,
+      verdict_id: "worth_it",
+      verdict: { verdict_id: "worth_it", name: "Worth Watching", emoji: "🍿", badge_color: "#10b981" },
+      likes_count: idx,
+      comments_count: 0,
+      liked_by_me: false,
+      created_at: "2026-12-01T10:00:00+00:00",
+      author: { id: `u-${idx + 10}`, username: `user_${idx + 1}`, display_name: `Reviewer ${idx + 1}`, profile_picture_url: "" },
+    }));
+
+    let userReview = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, opts = {}) => {
+        const target = String(url);
+        const method = String(opts.method || "GET").toUpperCase();
+        if (target.includes("/api/auth/me")) {
+          return jsonResponse({
+            success: true,
+            data: {
+              authenticated: true,
+              user: { id: "user-1", username: "alex_v", display_name: "Alex", onboarding_completed: true },
+              csrf_token: "csrf-1",
+            },
+          });
+        }
+        if (target.includes("/api/verdicts")) {
+          return jsonResponse({
+            success: true,
+            data: {
+              verdicts: [
+                { verdict_id: "masterpiece", name: "Masterpiece", emoji: "🏆", badge_color: "#eab308" },
+                { verdict_id: "worth_it", name: "Worth Watching", emoji: "🍿", badge_color: "#10b981" },
+              ],
+            },
+          });
+        }
+        if (target.includes("/api/movies/603/reviews") && method === "GET") {
+          const parsed = new URL(target, "http://localhost");
+          const skip = Number(parsed.searchParams.get("skip") || 0);
+          const limit = Number(parsed.searchParams.get("limit") || 3);
+          const combined = userReview ? [userReview, ...allReviews] : allReviews;
+          return jsonResponse({
+            success: true,
+            data: {
+              items: combined.slice(skip, skip + limit),
+              total_count: combined.length,
+              my_review: userReview,
+              verdict_summary: ZERO_SUMMARY,
+            },
+          });
+        }
+        if (target.includes("/api/movies/603/reviews") && method === "POST") {
+          const body = JSON.parse(opts.body);
+          userReview = {
+            id: "prog-rev-mine",
+            user_id: "user-1",
+            title: body.title,
+            body: body.body,
+            contains_spoilers: body.contains_spoilers,
+            verdict_id: body.verdict_id,
+            verdict: { verdict_id: "masterpiece", name: "Masterpiece", emoji: "🏆", badge_color: "#eab308" },
+            likes_count: 0,
+            comments_count: 0,
+            liked_by_me: false,
+            created_at: "2026-12-03T10:00:00+00:00",
+            author: { id: "user-1", username: "alex_v", display_name: "Alex", profile_picture_url: "" },
+          };
+          return jsonResponse({ success: true, data: { review: userReview } }, { status: 201 });
+        }
+        if (target.includes("/api/reviews/prog-rev-mine") && method === "PUT") {
+          const body = JSON.parse(opts.body);
+          userReview = { ...userReview, ...body };
+          return jsonResponse({ success: true, data: { review: userReview } });
+        }
+        return jsonResponse({ success: true, data: {} });
+      })
+    );
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <MovieReviewsSection tmdbId={603} mediaType="movie" movieTitle="The Matrix" />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    // Initially shows 3 reviews out of 10 + View More Reviews button
+    await waitFor(() => {
+      expect(screen.getByText("Reviews (10)")).toBeTruthy();
+      expect(screen.getByText("Review Body 1")).toBeTruthy();
+      expect(screen.getByText("Review Body 3")).toBeTruthy();
+    });
+    expect(screen.queryByText("Review Body 4")).toBeNull();
+    expect(screen.getByTestId("view-more-reviews-btn")).toBeTruthy();
+
+    // First click reveals +6 reviews (9 total shown)
+    fireEvent.click(screen.getByTestId("view-more-reviews-btn"));
+    await waitFor(() => {
+      expect(screen.getByText("Review Body 9")).toBeTruthy();
+    });
+    expect(screen.queryByText("Review Body 10")).toBeNull();
+
+    // Second click reveals final review (10 total) and shows end-of-reviews state
+    fireEvent.click(screen.getByTestId("view-more-reviews-btn"));
+    await waitFor(() => {
+      expect(screen.getByText("Review Body 10")).toBeTruthy();
+      expect(screen.getByTestId("all-reviews-shown").textContent).toContain("All 10 reviews shown");
+    });
+
+    // Inline review creation (no modal, no body scroll lock)
+    fireEvent.click(screen.getByRole("button", { name: "Write a Review" }));
+    expect(screen.getByTestId("inline-review-form")).toBeTruthy();
+    expect(document.body.style.overflow).not.toBe("hidden");
+
+    fireEvent.change(screen.getByPlaceholderText("Summarize your take in a few words..."), {
+      target: { value: "Timeless sci-fi" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Share what worked, what didn't, and who it's for..."), {
+      target: { value: "Still groundbreaking." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Publish Review" }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("inline-review-form")).toBeNull();
+      expect(screen.getByText("Still groundbreaking.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Edit Your Review" })).toBeTruthy();
+    });
+
+    // Edit inline form prepopulates & Cancel collapses cleanly
+    fireEvent.click(screen.getByRole("button", { name: "Edit Your Review" }));
+    const editForm = screen.getByTestId("inline-review-form");
+    expect(editForm).toBeTruthy();
+    expect(screen.getByDisplayValue("Timeless sci-fi")).toBeTruthy();
+    expect(screen.getByDisplayValue("Still groundbreaking.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("inline-review-form")).toBeNull();
   });
 });

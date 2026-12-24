@@ -681,10 +681,10 @@ def unlike_review(user_id: Any, review_id: Any) -> dict[str, Any]:
 
 
 COMMUNITY_VERDICT_CATEGORIES: tuple[dict[str, str], ...] = (
-    {"verdict_id": "masterpiece", "label": "Perfection", "color": "#A855F7"},
-    {"verdict_id": "worth_it", "label": "Go for it", "color": "#2DD4BF"},
-    {"verdict_id": "one_time_watch", "label": "Timepass", "color": "#FBBF24"},
-    {"verdict_id": "skip", "label": "Skip", "color": "#FB7185"},
+    {"verdict_id": "masterpiece", "label": "Masterpiece", "emoji": "\U0001F3C6", "color": "#eab308"},
+    {"verdict_id": "worth_it", "label": "Worth Watching", "emoji": "\U0001F37F", "color": "#10b981"},
+    {"verdict_id": "one_time_watch", "label": "One-Time Watch", "emoji": "\U0001F44D", "color": "#3b82f6"},
+    {"verdict_id": "skip", "label": "Skip", "emoji": "\u23ED\uFE0F", "color": "#ef4444"},
 )
 _CANONICAL_VERDICT_IDS: frozenset[str] = frozenset(c["verdict_id"] for c in COMMUNITY_VERDICT_CATEGORIES)
 
@@ -784,6 +784,7 @@ def get_media_verdict_summary(
         {
             "verdict_id": c["verdict_id"],
             "label": c["label"],
+            "emoji": c["emoji"],
             "color": c["color"],
             "count": counts[c["verdict_id"]],
             "percentage": percentages[c["verdict_id"]],
@@ -806,6 +807,7 @@ def get_media_verdict_summary(
             {
                 "verdict_id": leading_cat["verdict_id"],
                 "label": leading_cat["label"],
+                "emoji": leading_cat["emoji"],
                 "color": leading_cat["color"],
                 "count": leading_cat["count"],
                 "percentage": leading_cat["percentage"],

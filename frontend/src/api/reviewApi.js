@@ -31,10 +31,14 @@ export function fetchUserReviews(
 
 export function fetchMediaReviews(
   tmdbId,
-  { media_type = "movie", page = 1, limit = 10 } = {},
+  { media_type = "movie", page, skip, limit = 10 } = {},
   options = {}
 ) {
-  const qs = buildQuery({ media_type, page, limit });
+  const queryParams =
+    skip !== undefined && skip !== null
+      ? { media_type, skip, limit }
+      : { media_type, page: page ?? 1, limit };
+  const qs = buildQuery(queryParams);
   return apiRequest(`/movies/${encodeURIComponent(tmdbId)}/reviews${qs}`, {
     dedupe: true,
     cacheTtlMs: 30000,

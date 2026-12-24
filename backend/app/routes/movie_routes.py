@@ -53,7 +53,7 @@ def _resolve_language() -> str:
 
     user = getattr(g, "current_user", None)
     if isinstance(user, dict):
-        pref = str(user.get("preferred_language", "")).strip()
+        pref = str(user.get("preferred_language") or "").strip()
         if pref:
             return pref
 
@@ -67,7 +67,7 @@ def _resolve_region() -> str:
 
     user = getattr(g, "current_user", None)
     if isinstance(user, dict):
-        pref = str(user.get("preferred_country", "")).strip()
+        pref = str(user.get("preferred_country") or "").strip()
         if pref:
             return pref
 
@@ -458,7 +458,7 @@ def _resolve_watch_country() -> str:
 
     user = getattr(g, "current_user", None)
     if isinstance(user, dict):
-        pref = str(user.get("preferred_country", "")).strip()
+        pref = str(user.get("preferred_country") or "").strip()
         if pref:
             return pref
 
@@ -561,61 +561,10 @@ def search_people_route():
 @_movies_rate_limit()
 def person_details_route(person_id: str):
     """GET /api/people/<person_id> - Retrieve actor/director biography and separated credits."""
+    from app.services.person_filmography_service import build_person_filmography
+
     _validate_query_params({"language"})
     raw = tmdb_service.get_person_details(person_id, language=_resolve_language())
-    combined = raw.get("combined_credits") or {}
-    cast_raw = combined.get("cast") or []
-    crew_raw = combined.get("crew") or []
-
-    def _dedup_credits(entries: list[dict], *, require_director: bool = False) -> list[dict]:
-        seen: set[tuple[str, int]] = set()
-        cleaned: list[dict] = []
-        for entry in entries:
-            if not isinstance(entry, dict) or not entry.get("id"):
-                continue
-            if require_director:
-                job = str(entry.get("job") or "").strip().lower()
-                dept = str(entry.get("department") or "").strip().lower()
-                if job != "director" or (dept and dept != "directing"):
-                    continue
-            mtype = "tv" if entry.get("media_type") == "tv" else "movie"
-            key = (mtype, int(entry["id"]))
-            if key in seen:
-                continue
-            seen.add(key)
-            cleaned.append(entry)
-        cleaned.sort(key=lambda it: float(it.get("popularity") or 0.0), reverse=True)
-        return cleaned
-
-    acting_credits = _dedup_credits(cast_raw, require_director=False)
-    directing_credits = _dedup_credits(crew_raw, require_director=True)
-    from datetime import date
-
-    today_iso = date.today().isoformat()
-    all_unique = {
-        ("tv" if c.get("media_type") == "tv" else "movie", int(c["id"])): c
-        for c in [*acting_credits, *directing_credits]
-    }
-    upcoming_projects = [
-        c
-        for c in all_unique.values()
-        if str(c.get("release_date") or c.get("first_air_date") or "").strip()[:10] > today_iso
-    ]
-    upcoming_projects.sort(
-        key=lambda it: str(it.get("release_date") or it.get("first_air_date") or "9999-12-31")
-    )
-    known_for = sorted(
-        list(all_unique.values()),
-        key=lambda it: float(it.get("popularity") or 0.0),
-        reverse=True,
-    )[:12]
-
-    person_payload = {
-        k: v for k, v in raw.items() if k != "combined_credits"
-    }
-    person_payload["acting_credits"] = acting_credits
-    person_payload["directing_credits"] = directing_credits
-    person_payload["upcoming_projects"] = upcoming_projects
-    person_payload["known_for"] = known_for
+    person_payload = build_person_filmography(raw)
 
     return success_response(data=person_payload, message="Person details retrieved.")

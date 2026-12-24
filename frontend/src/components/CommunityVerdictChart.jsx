@@ -1,8 +1,8 @@
 const DEFAULT_CATEGORIES = [
-  { verdict_id: "masterpiece", label: "Perfection", color: "#A855F7", count: 0, percentage: 0 },
-  { verdict_id: "worth_it", label: "Go for it", color: "#2DD4BF", count: 0, percentage: 0 },
-  { verdict_id: "one_time_watch", label: "Timepass", color: "#FBBF24", count: 0, percentage: 0 },
-  { verdict_id: "skip", label: "Skip", color: "#FB7185", count: 0, percentage: 0 },
+  { verdict_id: "masterpiece", label: "Masterpiece", emoji: "🏆", color: "#eab308", count: 0, percentage: 0 },
+  { verdict_id: "worth_it", label: "Worth Watching", emoji: "🍿", color: "#10b981", count: 0, percentage: 0 },
+  { verdict_id: "one_time_watch", label: "One-Time Watch", emoji: "👍", color: "#3b82f6", count: 0, percentage: 0 },
+  { verdict_id: "skip", label: "Skip", emoji: "⏭️", color: "#ef4444", count: 0, percentage: 0 },
 ];
 
 export default function CommunityVerdictChart({
@@ -121,6 +121,11 @@ export default function CommunityVerdictChart({
                     style={{ backgroundColor: cat.color }}
                     aria-hidden="true"
                   />
+                  {cat.emoji && (
+                    <span className="cm-verdict-emoji" aria-hidden="true">
+                      {cat.emoji}
+                    </span>
+                  )}
                   <span className="cm-verdict-label">{cat.label}</span>
                 </span>
                 <span className="cm-verdict-pct">{Number(cat.percentage || 0)}%</span>

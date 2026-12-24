@@ -7221,3 +7221,68 @@ main > section,
     grid-template-columns: 1fr;
   }
 }
+
+.cm-verdict-emoji {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.cm-reviews-combined-section {
+  scroll-margin-top: 5.5rem;
+}
+
+@keyframes cmSlideFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cm-inline-review-form {
+  padding: 1rem;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(45, 212, 191, 0.28);
+  animation: cmSlideFadeIn 0.2s ease-out;
+}
+
+.cm-inline-review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.cm-view-more-reviews-wrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.45rem;
+}
+
+.cm-view-more-reviews-btn {
+  min-width: 190px;
+}
+
+.cm-all-reviews-shown {
+  text-align: center;
+  font-size: 0.85rem;
+  margin: 0.35rem 0 0;
+}
+
+@media (max-width: 640px) {
+  .cm-inline-review-form {
+    padding: 0.85rem;
+  }
+
+  .cm-inline-review-actions {
+    justify-content: stretch;
+  }
+
+  .cm-inline-review-actions > button {
+    flex: 1 1 auto;
+  }
+}

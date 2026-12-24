@@ -78,10 +78,10 @@ def test_verdict_summary_zero_votes(db_app):
         (c["verdict_id"], c["label"], c["color"], c["count"], c["percentage"])
         for c in summary["categories"]
     ] == [
-        ("masterpiece", "Perfection", "#A855F7", 0, 0),
-        ("worth_it", "Go for it", "#2DD4BF", 0, 0),
-        ("one_time_watch", "Timepass", "#FBBF24", 0, 0),
-        ("skip", "Skip", "#FB7185", 0, 0),
+        ("masterpiece", "Masterpiece", "#eab308", 0, 0),
+        ("worth_it", "Worth Watching", "#10b981", 0, 0),
+        ("one_time_watch", "One-Time Watch", "#3b82f6", 0, 0),
+        ("skip", "Skip", "#ef4444", 0, 0),
     ]
 
 
@@ -103,7 +103,7 @@ def test_verdict_vote_create_change_remove_and_idempotency(db_app, monkeypatch):
     s1 = r1.get_json()["data"]["verdict_summary"]
     assert s1["total_votes"] == 1
     assert s1["leading_percentage"] == 100
-    assert s1["leading_verdict"]["label"] == "Go for it"
+    assert s1["leading_verdict"]["label"] == "Worth Watching"
     assert s1["user_verdict_id"] == "worth_it"
 
     # Idempotent repeat vote does not double-count
@@ -125,7 +125,7 @@ def test_verdict_vote_create_change_remove_and_idempotency(db_app, monkeypatch):
     s3 = r3.get_json()["data"]["verdict_summary"]
     assert s3["total_votes"] == 1
     assert s3["user_verdict_id"] == "masterpiece"
-    assert s3["leading_verdict"]["label"] == "Perfection"
+    assert s3["leading_verdict"]["label"] == "Masterpiece"
     counts = {c["verdict_id"]: c["count"] for c in s3["categories"]}
     assert counts == {"masterpiece": 1, "worth_it": 0, "one_time_watch": 0, "skip": 0}
 
@@ -272,3 +272,33 @@ def test_review_sync_and_user_blocking_exclusion(db_app, monkeypatch):
     ]
     assert s_after_del["total_votes"] == 0
     assert s_after_del["user_verdict_id"] is None
+
+
+def test_malformed_movie_cache_entry_and_none_user_prefs_do_not_500(db_app, monkeypatch):
+    from bson import ObjectId
+    from app.models import USER_COLLECTION
+    from app.models.movie_cache_model import MOVIE_CACHE_COLLECTION, get_cached_response
+
+    db_app.config["TMDB_ACCESS_TOKEN"] = "tmdb-test-token"
+    _mock_released_tmdb(monkeypatch)
+    client, csrf, user = _login_user(
+        db_app, monkeypatch, sub="pref-1", email="pref1@example.com", name="Pref", username="pref_one"
+    )
+
+    # Simulate legacy user document with null preferred_country / preferred_language
+    db = mongo.get_db()
+    db[USER_COLLECTION].update_one(
+        {"_id": ObjectId(user["id"])},
+        {"$set": {"preferred_country": None, "preferred_language": None}},
+    )
+
+    # Simulate malformed cache entry missing expires_at
+    db[MOVIE_CACHE_COLLECTION].insert_one(
+        {"cache_key": "bad-key", "endpoint": "/movie/popular", "expires_at": None}
+    )
+    assert get_cached_response("bad-key", db=db) is None
+    assert db[MOVIE_CACHE_COLLECTION].find_one({"cache_key": "bad-key"}) is None
+
+    # Authenticated popular request should succeed (200) rather than failing on "None"
+    res = client.get("/api/movies/popular?page=1")
+    assert res.status_code == 200

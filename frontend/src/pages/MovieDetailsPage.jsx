@@ -27,7 +27,7 @@ import MovieReviewsSection from "../components/MovieReviewsSection";
 import MovieSection from "../components/MovieSection";
 import UnifiedRecommendationSkeleton from "../components/UnifiedRecommendationSkeleton";
 import { useAuth } from "../context/AuthContext";
-import { formatLongDate } from "../utils/dateFormat";
+import { formatLongDate, isDateReleased } from "../utils/dateFormat";
 import { COMMON_REGIONS, DEFAULT_COUNTRY, resolvePreferredCountry } from "../utils/regionConfig";
 
 const EPISODES_PAGE_SIZE = 50;
@@ -47,8 +47,7 @@ function isReleasedRecommendationItem(item) {
   if (UNRELEASED_STATUSES.has(status)) return false;
   const rawDate = String(item.release_date || item.first_air_date || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}/.test(rawDate)) return false;
-  const todayIso = new Date().toISOString().slice(0, 10);
-  return rawDate.slice(0, 10) <= todayIso;
+  return isDateReleased(rawDate);
 }
 
 const INTERMEDIARY_DOMAINS = ["themoviedb.org", "tmdb.org", "justwatch.com", "watchmode.com"];
@@ -1287,6 +1286,15 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
         </section>
       )}
 
+      <MovieReviewsSection
+        tmdbId={tmdbId}
+        mediaType={resolvedMediaType}
+        movieTitle={displayTitle}
+        isUpcoming={isUpcoming}
+        releaseDateLabel={rawReleaseDate}
+        initialCommentsReviewId={searchParams.get("review") || ""}
+      />
+
       {intelligentSimilar.loading &&
       (intelligentSimilar.sourceKey !== currentSourceKey || intelligentSimilar.items.length === 0) ? (
         <section className="stack-md" aria-label="Intelligent Recommendations">
@@ -1480,15 +1488,6 @@ export default function MovieDetailsPage({ mediaType: propMediaType }) {
             </div>
           </section>
         )}
-
-      <MovieReviewsSection
-        tmdbId={tmdbId}
-        mediaType={resolvedMediaType}
-        movieTitle={displayTitle}
-        isUpcoming={isUpcoming}
-        releaseDateLabel={rawReleaseDate}
-        initialCommentsReviewId={searchParams.get("review") || ""}
-      />
 
       <AddToCollectionModal
         isOpen={collectionModalOpen}

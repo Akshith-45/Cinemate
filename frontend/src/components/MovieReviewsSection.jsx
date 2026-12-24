@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   createReview,
@@ -13,10 +13,13 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { useOptionalToast } from "../context/ToastContext";
 import CommunityVerdictChart from "./CommunityVerdictChart";
+import InlineReviewForm from "./InlineReviewForm";
 import ReviewCommentsModal from "./ReviewCommentsModal";
-import ReviewFormModal from "./ReviewFormModal";
 import VerdictBadge from "./VerdictBadge";
 import { formatNumericDate } from "../utils/dateFormat";
+
+const INITIAL_REVIEWS_LIMIT = 3;
+const LOAD_MORE_REVIEWS_STEP = 6;
 
 function formatDate(iso) {
   return formatNumericDate(iso, "");
@@ -75,13 +78,19 @@ export default function MovieReviewsSection({
 }) {
   const { user, isAuthenticated } = useAuth();
   const { toastSuccess, toastError } = useOptionalToast();
+  const sectionRef = useRef(null);
+  const writeButtonRef = useRef(null);
+
   const [reviews, setReviews] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [myServerReview, setMyServerReview] = useState(null);
   const [verdictSummary, setVerdictSummary] = useState(null);
   const [verdictBusy, setVerdictBusy] = useState(false);
   const [revealedSpoilers, setRevealedSpoilers] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState("");
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingReview, setEditingReview] = useState(null);
@@ -92,14 +101,16 @@ export default function MovieReviewsSection({
   const loadReviews = useCallback(async ({ forceRefresh = false } = {}) => {
     setLoading(true);
     setError("");
+    setLoadMoreError("");
     try {
       const res = await fetchMediaReviews(
         tmdbId,
-        { media_type: mediaType, page: 1, limit: 20 },
+        { media_type: mediaType, skip: 0, limit: INITIAL_REVIEWS_LIMIT },
         { forceRefresh }
       );
       setReviews(res?.data?.items || []);
       setTotalCount(res?.data?.total_count || 0);
+      setMyServerReview(res?.data?.my_review || null);
       if (res?.data?.verdict_summary) {
         setVerdictSummary(res.data.verdict_summary);
       }
@@ -109,6 +120,32 @@ export default function MovieReviewsSection({
       setLoading(false);
     }
   }, [tmdbId, mediaType]);
+
+  const handleLoadMoreReviews = useCallback(async () => {
+    if (loadingMore || loading) return;
+    setLoadingMore(true);
+    setLoadMoreError("");
+    try {
+      const res = await fetchMediaReviews(
+        tmdbId,
+        { media_type: mediaType, skip: reviews.length, limit: LOAD_MORE_REVIEWS_STEP },
+        { forceRefresh: true }
+      );
+      const nextItems = res?.data?.items || [];
+      setReviews((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const uniqueNext = nextItems.filter((item) => item?.id && !seen.has(item.id));
+        return [...prev, ...uniqueNext];
+      });
+      if (typeof res?.data?.total_count === "number") {
+        setTotalCount(res.data.total_count);
+      }
+    } catch (err) {
+      setLoadMoreError(err.message || "Unable to load more reviews.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, loading, tmdbId, mediaType, reviews.length]);
 
   useEffect(() => {
     loadReviews();
@@ -120,7 +157,28 @@ export default function MovieReviewsSection({
     if (target) setCommentsReview(target);
   }, [initialCommentsReviewId, loading, reviews]);
 
-  const myActiveReview = user?.id ? reviews.find((r) => r.user_id === user.id) : null;
+  const myActiveReview =
+    myServerReview || (user?.id ? reviews.find((r) => r.user_id === user.id) : null);
+
+  function openInlineForm(targetReview = null) {
+    setEditingReview(targetReview);
+    setFormError("");
+    setFormOpen(true);
+    if (typeof sectionRef.current?.scrollIntoView === "function") {
+      sectionRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function closeInlineForm({ restoreFocus = true } = {}) {
+    setFormOpen(false);
+    setEditingReview(null);
+    setFormError("");
+    if (restoreFocus) {
+      window.setTimeout(() => {
+        writeButtonRef.current?.focus({ preventScroll: true });
+      }, 0);
+    }
+  }
 
   async function handleSaveReview(payload) {
     if (submitting) return;
@@ -204,7 +262,11 @@ export default function MovieReviewsSection({
   }
 
   return (
-    <section className="card stack" aria-label="Community Verdict and User Reviews">
+    <section
+      ref={sectionRef}
+      className="card stack cm-reviews-combined-section"
+      aria-label="Community Verdict and User Reviews"
+    >
       <CommunityVerdictChart
         summary={verdictSummary}
         isAuthenticated={isAuthenticated}
@@ -222,13 +284,10 @@ export default function MovieReviewsSection({
         {isAuthenticated ? (
           myActiveReview ? (
             <button
+              ref={writeButtonRef}
               type="button"
               className="button button-secondary"
-              onClick={() => {
-                setEditingReview(myActiveReview);
-                setFormError("");
-                setFormOpen(true);
-              }}
+              onClick={() => openInlineForm(myActiveReview)}
             >
               Edit Your Review
             </button>
@@ -238,13 +297,10 @@ export default function MovieReviewsSection({
             </span>
           ) : (
             <button
+              ref={writeButtonRef}
               type="button"
               className="button"
-              onClick={() => {
-                setEditingReview(null);
-                setFormError("");
-                setFormOpen(true);
-              }}
+              onClick={() => openInlineForm(null)}
             >
               Write a Review
             </button>
@@ -255,6 +311,17 @@ export default function MovieReviewsSection({
           </Link>
         )}
       </div>
+
+      <InlineReviewForm
+        open={formOpen}
+        mode={editingReview ? "edit" : "create"}
+        mediaTitle={movieTitle}
+        initialReview={editingReview}
+        submitting={submitting}
+        error={formError}
+        onCancel={() => closeInlineForm({ restoreFocus: true })}
+        onSubmit={handleSaveReview}
+      />
 
       {loading && <p className="muted">Loading reviews...</p>}
       {!loading && error && (
@@ -348,22 +415,42 @@ export default function MovieReviewsSection({
               </article>
             );
           })}
+
+          {loadMoreError && (
+            <div className="alert alert-error" role="alert">
+              <span>{loadMoreError}</span>
+              <button
+                type="button"
+                className="button button-secondary button-sm"
+                onClick={handleLoadMoreReviews}
+                style={{ marginLeft: "0.65rem" }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {reviews.length < totalCount ? (
+            <div className="cm-view-more-reviews-wrap">
+              <button
+                type="button"
+                className="button button-secondary cm-view-more-reviews-btn"
+                onClick={handleLoadMoreReviews}
+                disabled={loadingMore}
+                data-testid="view-more-reviews-btn"
+              >
+                {loadingMore ? "Loading more reviews..." : "↓ View More Reviews"}
+              </button>
+            </div>
+          ) : (
+            totalCount > INITIAL_REVIEWS_LIMIT && (
+              <p className="muted cm-all-reviews-shown" data-testid="all-reviews-shown">
+                All {totalCount} reviews shown
+              </p>
+            )
+          )}
         </div>
       )}
-
-      <ReviewFormModal
-        open={formOpen}
-        mode={editingReview ? "edit" : "create"}
-        mediaTitle={movieTitle}
-        initialReview={editingReview}
-        submitting={submitting}
-        error={formError}
-        onClose={() => {
-          setFormOpen(false);
-          setEditingReview(null);
-        }}
-        onSubmit={handleSaveReview}
-      />
 
       <ReviewCommentsModal
         open={Boolean(commentsReview)}

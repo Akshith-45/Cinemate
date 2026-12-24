@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import MovieDetailsPage from "./pages/MovieDetailsPage";
 
 const mocks = vi.hoisted(() => ({
+  useAuth: vi.fn(() => ({ isAuthenticated: false, user: null })),
   fetchMovieDetails: vi.fn(),
   fetchTvDetails: vi.fn(),
   fetchTvSeasonDetails: vi.fn(),
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("./context/AuthContext", () => ({
-  useAuth: () => ({ isAuthenticated: false, user: null }),
+  useAuth: () => mocks.useAuth(),
 }));
 
 vi.mock("./components/MovieActivityControls", () => ({
@@ -50,6 +51,7 @@ vi.mock("./api/movieApi", async (importOriginal) => {
 describe("TV Seasons & Episodes UI on MovieDetailsPage", () => {
   beforeEach(() => {
     Object.values(mocks).forEach((fn) => fn.mockReset());
+    mocks.useAuth.mockReturnValue({ isAuthenticated: false, user: null });
     mocks.peekIntelligentSimilar.mockReturnValue(null);
     mocks.fetchIntelligentSimilar.mockResolvedValue({ data: { items: [], related_content: [] } });
     mocks.fetchMovieWatchProviders.mockResolvedValue({ data: { country: "IN", providers: {} } });
@@ -314,5 +316,59 @@ describe("TV Seasons & Episodes UI on MovieDetailsPage", () => {
     fireEvent.click(showMoreBtn);
     expect(await screen.findByText("Special Episode 55")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Show More Episodes/i })).toBeNull();
+  });
+
+  it("renders authenticated /tv/66732 episodes without isDateReleased crash and blocks unreleased/invalid episodes", async () => {
+    mocks.useAuth.mockReturnValue({
+      isAuthenticated: true,
+      user: { id: "user-1", username: "alex_v", preferred_country: "IN" },
+    });
+
+    mocks.fetchTvDetails.mockResolvedValue({
+      data: {
+        id: 66732,
+        name: "Stranger Things",
+        first_air_date: "2016-07-15",
+        number_of_seasons: 5,
+        number_of_episodes: 42,
+        seasons: [
+          { id: 77680, season_number: 5, name: "Season 5", episode_count: 3, air_date: "2025-11-26" },
+        ],
+        credits: { cast: [], crew: [] },
+        videos: { results: [] },
+      },
+    });
+
+    mocks.fetchTvSeasonDetails.mockResolvedValue({
+      data: {
+        season_number: 5,
+        episodes: [
+          { id: 1, episode_number: 1, name: "Released Ep", air_date: "2025-11-26" },
+          { id: 2, episode_number: 2, name: "Future Ep", air_date: "2099-01-01" },
+          { id: 3, episode_number: 3, name: "Invalid Date Ep", air_date: "not-a-date" },
+        ],
+      },
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/tv/66732"]}>
+        <Routes>
+          <Route path="/tv/:tmdbId" element={<MovieDetailsPage mediaType="tv" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Released Ep")).toBeTruthy();
+    expect(screen.getByText("Future Ep")).toBeTruthy();
+    expect(screen.getByText("Invalid Date Ep")).toBeTruthy();
+
+    const markButtons = screen.getAllByRole("button", { name: "Mark Watched" });
+    expect(markButtons).toHaveLength(1);
+    expect(markButtons[0].disabled).toBe(false);
+
+    const unreleasedButtons = screen.getAllByRole("button", { name: "Unreleased" });
+    expect(unreleasedButtons).toHaveLength(2);
+    expect(unreleasedButtons[0].disabled).toBe(true);
+    expect(unreleasedButtons[1].disabled).toBe(true);
   });
 });

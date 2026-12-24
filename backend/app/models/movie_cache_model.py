@@ -150,7 +150,24 @@ def get_cached_response(
     if not doc:
         return None
 
-    expires_at = _as_utc(doc["expires_at"])
+    raw_expires_at = doc.get("expires_at")
+    raw_created_at = doc.get("created_at")
+    if (
+        not isinstance(raw_expires_at, datetime)
+        or not isinstance(raw_created_at, datetime)
+        or "response_data" not in doc
+    ):
+        logger.warning(
+            "Purging malformed movie cache entry",
+            extra={"collection": MOVIE_CACHE_COLLECTION, "cache_key": normalized_key},
+        )
+        try:
+            target_db[MOVIE_CACHE_COLLECTION].delete_one({"_id": doc["_id"]})
+        except PyMongoError:
+            pass
+        return None
+
+    expires_at = _as_utc(raw_expires_at)
     if expires_at <= utc_now():
         try:
             target_db[MOVIE_CACHE_COLLECTION].delete_one({"_id": doc["_id"]})

@@ -24,6 +24,10 @@ from app.services import (
     recommendation_feedback_service,
     tmdb_service,
 )
+from app.services.tv_recommendation_service import (
+    analyze_tv_source_identity,
+    evaluate_and_score_tv_candidate,
+)
 from app.utils.errors import AppError
 from app.utils.release_eligibility import is_title_released
 from app.utils.validators import validate_media_type, validate_tmdb_id
@@ -660,7 +664,8 @@ def get_intelligent_similar_movies(
         except Exception:
             pass
 
-    result_cache_key = f"rel:unified:v2:{mtype}:{tid}:{language}:{per_section_limit}"
+    cache_ver = "v3" if mtype == "tv" else "v2"
+    result_cache_key = f"rel:unified:{cache_ver}:{mtype}:{tid}:{language}:{per_section_limit}"
     current_local_count = 0
     if cache_enabled:
         try:
@@ -709,6 +714,7 @@ def get_intelligent_similar_movies(
     target_patterns = set(target_feature.get("storytelling_patterns") or [])
     target_genres = {g["id"] for g in (target_feature.get("genres") or []) if g.get("id")}
     target_lang = str(target_feature.get("original_language") or "").strip().lower()
+    tv_source = analyze_tv_source_identity(target_feature, details) if mtype == "tv" else None
 
     dedup_person_ids = list(dict.fromkeys([
         *list(target_directors.keys())[:3],
@@ -898,6 +904,15 @@ def get_intelligent_similar_movies(
         dnames = info["directors"]
         dir_label = " & ".join(dnames)
         raw = info["raw"]
+        if tv_source is not None and info["media_type"] == "tv":
+            eligible, tv_score, _, _ = evaluate_and_score_tv_candidate(
+                tv_source,
+                raw,
+                relationship_hint="same_director",
+                shared_creator_names=dnames,
+            )
+            if not eligible:
+                continue
         v_avg = float(raw.get("vote_average") or 0.0)
         _register(
             _normalize_candidate(
@@ -906,7 +921,7 @@ def get_intelligent_similar_movies(
                 relationship_type="same_director",
                 relationship_label="Same Director",
                 explanation=f"Directed by {dir_label}.",
-                score=72.0 + len(dnames) * 4.0 + min(8.0, v_avg),
+                score=tv_score if (tv_source is not None and info["media_type"] == "tv") else (72.0 + len(dnames) * 4.0 + min(8.0, v_avg)),
                 extra={"matched_directors": dnames},
             )
         )
@@ -929,6 +944,15 @@ def get_intelligent_similar_movies(
             # Check fictional character continuity first
             matched_char = _character_match(t_actor["aliases"], entry.get("character"))
             if matched_char:
+                if tv_source is not None and emtype == "tv":
+                    eligible_char, _, _, _ = evaluate_and_score_tv_candidate(
+                        tv_source,
+                        entry,
+                        relationship_hint="related_characters",
+                        has_character_match=True,
+                    )
+                    if not eligible_char:
+                        continue
                 _register(
                     _normalize_candidate(
                         entry,
@@ -1004,6 +1028,27 @@ def get_intelligent_similar_movies(
             continue
 
         raw = agg["raw"]
+        if tv_source is not None and agg["media_type"] == "tv":
+            eligible, tv_score, tv_label, tv_expl = evaluate_and_score_tv_candidate(
+                tv_source,
+                raw,
+                relationship_hint="combined_cast",
+                shared_cast_count=shared_count,
+            )
+            if not eligible:
+                continue
+            _register(
+                _normalize_candidate(
+                    raw,
+                    media_type="tv",
+                    relationship_type="combined_cast",
+                    relationship_label=tv_label,
+                    explanation=tv_expl,
+                    score=tv_score,
+                    extra={"shared_cast_count": shared_count},
+                )
+            )
+            continue
         v_cnt = raw.get("vote_count")
         pop = float(raw.get("popularity") or 0.0)
         if shared_count == 1 and isinstance(v_cnt, int) and v_cnt < 20 and pop < 5.0:
@@ -1113,6 +1158,25 @@ def get_intelligent_similar_movies(
             top_gname = _TMDB_GENRE_NAMES.get(top_gid, "")
             badge = f"{lang_name} · {top_gname}" if top_gname else f"{lang_name} Cinema"
             v_avg = float(row.get("vote_average") or 0.0)
+            if tv_source is not None:
+                eligible, tv_score, tv_label, tv_expl = evaluate_and_score_tv_candidate(
+                    tv_source,
+                    row,
+                    relationship_hint="discover",
+                )
+                if not eligible:
+                    continue
+                _register(
+                    _normalize_candidate(
+                        row,
+                        media_type="tv",
+                        relationship_type="same_language",
+                        relationship_label=badge,
+                        explanation=tv_expl,
+                        score=tv_score,
+                    )
+                )
+                continue
             _register(
                 _normalize_candidate(
                     row,
@@ -1124,22 +1188,28 @@ def get_intelligent_similar_movies(
                 )
             )
 
-    if mtype == "tv":
+    if mtype == "tv" and tv_source is not None:
         tv_pools = list((details.get("recommendations") or {}).get("results") or []) + list(
             (details.get("similar") or {}).get("results") or []
         )
         for row in tv_pools:
             if not isinstance(row, dict) or not row.get("id"):
                 continue
-            v_avg = float(row.get("vote_average") or 0.0)
+            eligible, tv_score, tv_label, tv_expl = evaluate_and_score_tv_candidate(
+                tv_source,
+                row,
+                relationship_hint="similar",
+            )
+            if not eligible:
+                continue
             _register(
                 _normalize_candidate(
                     row,
                     media_type="tv",
                     relationship_type="same_language",
-                    relationship_label="Similar Series",
-                    explanation=f"Series with themes and audience overlap with {target_title}.",
-                    score=64.0 + min(6.0, v_avg * 0.6),
+                    relationship_label=tv_label,
+                    explanation=tv_expl,
+                    score=tv_score,
                 )
             )
 
